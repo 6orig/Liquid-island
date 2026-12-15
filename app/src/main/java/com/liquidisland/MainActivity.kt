@@ -248,7 +248,7 @@ class MainActivity : Activity() {
         content.setPadding(dp(20), dp(12), dp(20), dp(32))
         scroll.addView(
             content,
-            ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         )
         setContentView(scroll)
 

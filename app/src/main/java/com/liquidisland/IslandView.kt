@@ -11,6 +11,7 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.text.TextPaint
 import android.text.TextUtils
 import android.view.MotionEvent
 import android.view.View
@@ -110,11 +111,11 @@ class IslandView(context: Context, private val prefs: Prefs) : View(context) {
 
     private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK }
     private val artPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val titleP = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val titleP = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     }
-    private val subP = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val subP = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0xFFA1A1A8.toInt()
         typeface = Typeface.create("sans-serif", Typeface.NORMAL)
     }
