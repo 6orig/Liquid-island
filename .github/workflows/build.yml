@@ -32,8 +32,11 @@ jobs:
         if: failure()
         run: |
           tail -n 60 build.log | sed 's/^/  /' || true
-          grep -nE "^(e: |error:|ERROR:|FAILURE:|.*What went wrong|> Task .* FAILED|Caused by:)" build.log | head -40 | while IFS= read -r line; do
-            echo "::error::$line"
+          awk '/What went wrong/{flag=1} flag{print; c++} c>25{exit}' build.log | while IFS= read -r line; do
+            echo "::error::${line:0:900}"
+          done
+          grep -nE "^(e: |error:|ERROR:|> Task .* FAILED|Caused by:|Execution failed)" build.log | head -30 | while IFS= read -r line; do
+            echo "::error::${line:0:900}"
           done
 
       - name: Collect APK
