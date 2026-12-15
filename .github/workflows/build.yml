@@ -62,7 +62,6 @@ jobs:
           TAG="latest-apk"
           gh release view "$TAG" >/dev/null 2>&1 || \
             gh release create "$TAG" --title "Latest APK (${GITHUB_REF_NAME})" \
-              --notes "Automatic debug build from the latest push. Download LiquidIsland.apk below and install it on your Android device (allow install from unknown sources)." \
-              --prerelease
+              --notes "Automatic debug build from the latest push. Download LiquidIsland.apk below and install it on your Android device (allow install from unknown sources)."
           gh release upload "$TAG" dist/LiquidIsland.apk --clobber
           gh release edit "$TAG" --title "Latest APK (${GITHUB_REF_NAME})"
