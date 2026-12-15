@@ -9,7 +9,8 @@ class Prefs(ctx: Context) {
 
     companion object {
         val DEF: Map<String, Any> = mapOf(
-            "mode" to 0, "w" to 126, "h" to 37, "ew" to 350, "eh" to 180,
+            // 0 = Manual, 1 = Shizuku, 2 = Root
+            "mode" to 2, "w" to 126, "h" to 37, "ew" to 350, "eh" to 180,
             "x" to 0, "y" to 11, "corner" to 40, "scale" to 100,
             "peekSecs" to 4, "spring" to 1,
             "peek" to true, "hideIdle" to false, "tapAnim" to true, "tint" to true, "eq" to true,

@@ -43,6 +43,10 @@ class IslandService : Service() {
         }
     }
 
+    private val stopAfterDemo = Runnable {
+        if (!prefs.b("enabled")) stopSelf()
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
@@ -68,13 +72,18 @@ class IslandService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        if (intent?.action == ACTION_DEMO) tracker.demo()
+        if (intent?.action == ACTION_DEMO) {
+            tracker.demo()
+            handler.removeCallbacks(stopAfterDemo)
+            if (!prefs.b("enabled")) handler.postDelayed(stopAfterDemo, 16000)
+        }
         return START_STICKY
     }
 
     override fun onDestroy() {
         running = false
         handler.removeCallbacks(poll)
+        handler.removeCallbacks(stopAfterDemo)
         prefs.sp.unregisterOnSharedPreferenceChangeListener(prefListener)
         tracker.stop()
         removeOverlay()
@@ -107,7 +116,10 @@ class IslandService : Service() {
     private fun onPref(key: String?) {
         when (key) {
             "spotify", "lark", "anyPlayer" -> tracker.refreshNow()
-            "enabled", "mode" -> {}
+            "mode" -> {}
+            "enabled" -> {
+                if (!prefs.b("enabled")) stopSelf() else syncOverlay()
+            }
             else -> {
                 view?.reload()
                 val v = view
