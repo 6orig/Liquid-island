@@ -12,6 +12,21 @@ import android.widget.TextView
 
 /** Small layout helpers built on M3 so screens stay readable. */
 object UiKit {
+    /** Decodes a resource downsampled so its height is at most [maxHeightPx] (saves memory). */
+    fun decodeScaled(ctx: Context, resId: Int, maxHeightPx: Int): android.graphics.Bitmap? {
+        return try {
+            val b = ctx.resources
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeResource(b, resId, bounds)
+            var sample = 1
+            while (bounds.outHeight / sample > maxHeightPx * 1.5f) sample *= 2
+            val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+            android.graphics.BitmapFactory.decodeResource(b, resId, opts)
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     fun lp(match: Boolean = true, w: Int = ViewGroup.LayoutParams.MATCH_PARENT, h: Int = ViewGroup.LayoutParams.WRAP_CONTENT, topDp: Int = 0, ctx: Context? = null): LinearLayout.LayoutParams {
         val p = LinearLayout.LayoutParams(if (match) ViewGroup.LayoutParams.MATCH_PARENT else w, h)
         if (topDp > 0 && ctx != null) p.topMargin = M3.dp(ctx, topDp.toFloat())
@@ -77,7 +92,7 @@ object UiKit {
         wrap.setBackgroundColor(Color.BLACK)
         val iv = android.widget.ImageView(ctx)
         iv.scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
-        iv.setImageResource(resId)
+        iv.setImageBitmap(decodeScaled(ctx, resId, M3.dp(ctx, heightDp.toFloat()) * 2))
         wrap.addView(iv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, M3.dp(ctx, heightDp.toFloat())))
         // gradient scrim
         val scrim = View(ctx)

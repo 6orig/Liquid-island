@@ -9,6 +9,8 @@ import android.graphics.Color
  */
 object Palette {
     val IDLE = intArrayOf(0xFF3A3A3C.toInt(), 0xFF2C2C2E.toInt(), 0xFF1C1C1E.toInt())
+    /** The island is classic black: every glyph / bar / accent is pure white. */
+    val MONO = intArrayOf(0xFFFFFFFF.toInt(), 0xFFE4E4E8.toInt(), 0xFFB9B9C0.toInt(), 0xFFFFFFFF.toInt())
     val AURORA = intArrayOf(
         0xFF00E5A8.toInt(), 0xFF00B0FF.toInt(), 0xFF7C4DFF.toInt(), 0xFFFF4FD8.toInt(), 0xFF00E5A8.toInt()
     )

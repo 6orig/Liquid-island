@@ -5,7 +5,7 @@ import android.content.SharedPreferences
 
 class Prefs(ctx: Context) {
     val sp: SharedPreferences =
-        ctx.applicationContext.getSharedPreferences("island", Context.MODE_PRIVATE)
+        (ctx.applicationContext ?: ctx).getSharedPreferences("island", Context.MODE_PRIVATE)
 
     companion object {
         val DEF: Map<String, Any> = mapOf(
@@ -32,7 +32,7 @@ class Prefs(ctx: Context) {
             "notifOngoing" to false,
             "timers" to true,
             // interactions
-            "drag" to true,
+            "drag" to false,
             "haptics" to true,
             "ripple" to true,
             "confetti" to true,
@@ -43,6 +43,17 @@ class Prefs(ctx: Context) {
             "idleHint" to true,
             "squircle" to false,
             "eqStyle" to 0,
+            // beat-reactive lines
+            "beatBounce" to true,
+            "beatSens" to 5,
+            // pill + auto collapse
+            "pillProgress" to true,
+            "autoCollapse" to false,
+            "autoCollapseSecs" to 8,
+            // quiet hours
+            "quietOn" to false,
+            "quietFrom" to 23,
+            "quietTo" to 7,
             // theme
             "themeMode" to 0,
             // apps

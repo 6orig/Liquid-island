@@ -55,6 +55,9 @@ object M3 {
         val dark: Boolean
     )
 
+    /** Safe colour set used before the Activity is attached (never touches Context). */
+    val C_FALLBACK: C get() = LIGHT
+
     // Baseline M3 light / dark (fallback when the dynamic colours are unavailable).
     private val LIGHT = C(
         0xFF6750A4.toInt(), 0xFFFFFFFF.toInt(), 0xFFEADDFF.toInt(), 0xFF21005D.toInt(),

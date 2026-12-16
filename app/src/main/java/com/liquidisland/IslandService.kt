@@ -213,6 +213,7 @@ class IslandService : Service() {
         } catch (e: Exception) {
         }
         tracker.stop()
+        BeatEngine.detach()
         removeOverlay()
         super.onDestroy()
     }
@@ -251,6 +252,8 @@ class IslandService : Service() {
 
     private fun onTrack(t: Track?, reason: String) {
         current = t
+        // feed the beat engine: real audio spectrum when possible, demo beat for Liquid Radio
+        if (t != null) BeatEngine.attach(this, t.sessionId, t.pkg == "demo") else BeatEngine.detach()
         pushToView()
         if (t != null && t.playing && reason == "track" && prefs.b("peek")) {
             view?.peek(prefs.i("peekSecs"))
@@ -288,9 +291,18 @@ class IslandService : Service() {
         }
     }
 
+    /** True during the quiet-hours window (e.g. 23:00 → 07:00, wraps around midnight). */
+    private fun inQuietHours(): Boolean {
+        if (!prefs.b("quietOn")) return false
+        val h = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        val from = prefs.i("quietFrom").coerceIn(0, 23)
+        val to = prefs.i("quietTo").coerceIn(0, 23)
+        return if (from <= to) h in from until to else (h >= from || h < to)
+    }
+
     private fun syncOverlay() {
         val idle = current == null && timers.isEmpty() && notices.isEmpty()
-        val want = Settings.canDrawOverlays(this) && !(prefs.b("hideIdle") && idle)
+        val want = Settings.canDrawOverlays(this) && !(prefs.b("hideIdle") && idle) && !inQuietHours()
         if (want && view == null) addOverlay() else if (!want && view != null) removeOverlay()
     }
 

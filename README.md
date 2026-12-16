@@ -5,15 +5,13 @@ An iOS-style Dynamic Island for Android — rebuilt as a **Material You** app in
 It floats on your screen, shows what is playing (Spotify, YouTube Music, Lark Player, VLC and more), turns into a colorful music card, and expands step by step:
 **pill → compact → player → wide info panel**. On rooted Xiaomi / Redmi / POCO devices it also turns off Xiaomi's own Hyper Island (Super Island) so the two never fight.
 
-> **v3.0 — what's new**
-> - **Fixed: the island now actually appears.** The overlay was measured at 1×1 px because its sizes were computed only after a settings change. The view now reloads its geometry before it is added to the window (and the service calls `reload()` again after adding it).
-> - **Full Material You redesign** — a 4-tab app (Home · Look · Island · More) with a hand-built Material 3 kit: dynamic Monet colours on Android 12+, baseline fallback, light/dark/system theme.
-> - **Restart SystemUI is manual** — a dedicated "Restart SystemUI" button in the Home and More tabs. Nothing restarts SystemUI automatically.
-> - **Look & Feel tab** — palettes, backgrounds, equalizer styles, spring style, theme mode and a dozen motion switches.
-> - **Island tab** — live preview, position/size sliders with −/+ steps, snap buttons and size presets.
-> - **50+ new animations & features** — confetti, vinyl spin, art crossfade, marquee, wave ribbon, ripples, haptics, 4 equalizer styles, 4 background modes, favourites, clipboard copy, battery + clock, app grid, built-in 32-song demo radio with real cover art.
-> - **160+ features** in total — see [FEATURES.md](FEATURES.md).
-> - **Bundled artwork** (procedurally generated, no third-party licences) so the APK is ≥ 10 MB.
+> **v3.1 — what's new**
+> - **Fixed the crash on launch.** The Material palette was being built in a field initializer before the Activity was attached (null `applicationContext`), so the app died the instant it opened. All context work now happens in `onCreate`, and `Prefs` is null-safe.
+> - **The island is classic black.** Pure black body, white controls, no gradients, no glow, no colour wash. The Settings app still uses Material You colours.
+> - **The island can no longer be dragged on screen.** It stays exactly where the settings put it — position only changes from the sliders, presets, or by dragging the island in the live preview inside the Island tab. A "Restart the island" button re-applies everything.
+> - **Beat lines.** The equalizer inside the island follows the beat: real audio spectrum via the microphone (optional, RECORD_AUDIO) or a synced synthetic beat for the built-in demo radio. Lines jump high on strong beats and are clipped inside the island — they never leave it. New sensitivity slider (1–10×) and 4 styles.
+> - **More features:** pill progress hairline, auto-collapse timer, quiet hours at night, microphone toggle, and the return of the compact-pill title.
+> - **Optimized:** zero per-frame allocations in the island loop, LRU album-art cache, downsampled hero images, dead gradient code removed.
 
 ## Install
 
@@ -54,8 +52,8 @@ Commands: `toggle`, `enable`, `disable`, `demo`, `peek`, `song`, `song:N` (1–3
 | Tab | What you find |
 | --- | --- |
 | **Home** | Status card, the big enable switch, Demo 60s / Demo song, permission fix, quick actions, feature list |
-| **Look** | Theme mode (System/Light/Dark), palette (Album/Aurora/Neon/Sunset/Custom with swatches), surface (Black/Gradient/Auto/Glass, colour wash, glow border), Motion switches, equalizer style, spring style |
-| **Island** | Live preview, X/Y sliders + Left/Center/Right snap, W/H/expanded/info-panel sliders, corner radius, scale, size presets, peek, hide-when-idle, drag, tint, reset buttons |
+| **Look** | Classic-black info card, Motion switches (confetti, vinyl, ripple, marquee, jelly, haptics, calm), Beat lines (on/off, bounce, sensitivity, style, microphone), Pill (progress hairline, auto-collapse), Theme mode (System/Light/Dark) |
+| **Island** | Live preview you can drag to set position, X/Y sliders + Left/Center/Right snap, W/H/expanded/info-panel sliders, corner radius, scale, size presets, peek, hide-when-idle, reset buttons, Restart the island |
 | **More** | Access & root, boot, Xiaomi Hyper Island (root), Cards (notifications/timers), Apps checklist + custom package, Diagnostics, About |
 
 Changes apply live while the island is visible.
@@ -72,7 +70,7 @@ Push to `main` (or open a PR) and the **Build APK** workflow builds and publishe
 
 ## Demo radio
 
-The **Liquid Radio** demo library ships 32 songs with bundled cover art (480 px art + 1080 px covers) so you can try every animation without any music app. Next/previous cycles the library; the demo position advances like a real player.
+The **Liquid Radio** demo library ships 32 songs with bundled cover art (480 px art + 1080 px covers) so you can try every animation without any music app. Next/previous cycles the library; the demo position advances like a real player and the beat lines follow a synthetic ~115 BPM groove. For real players, allow the microphone (Look → Beat lines) so the lines follow the actual bass of the song.
 
 ## Credits & notes
 

@@ -12,7 +12,9 @@ data class Track(
     val durationMs: Long,
     val album: String = "",
     val palette: IntArray = Palette.DEFAULT,
-    val appLabel: String = ""
+    val appLabel: String = "",
+    /** Audio session of the player, so the beat engine can analyse real audio. */
+    val sessionId: Int = 0
 ) {
     fun key(): String = "$pkg|$title|$artist|$album"
 

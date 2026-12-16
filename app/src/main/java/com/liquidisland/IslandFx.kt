@@ -60,8 +60,9 @@ class ParticleFx {
         return alive
     }
 
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
     fun draw(c: Canvas, palette: IntArray, unit: Float, clipW: Float, clipH: Float) {
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         for (p in ps) {
             val f = 1f - p.life / p.max
             val col = Palette.pick(palette, (p.shade * 5).toInt())
@@ -200,8 +201,14 @@ object IslandGfx {
         }
     }
 
-    /** Decodes bundled art resources lazily, with a small cache. */
-    private val artCache = HashMap<Int, Bitmap>()
+    /**
+     * Decodes bundled art resources lazily. The cache is a small LRU
+     * (8 bitmaps) so channel-hopping through the 32 demo songs can never
+     * pile up memory.
+     */
+    private val artCache = object : LinkedHashMap<Int, Bitmap>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, Bitmap>?): Boolean = size > 8
+    }
     fun art(ctx: Context, res: Int): Bitmap? {
         artCache[res]?.let { return it }
         return try {

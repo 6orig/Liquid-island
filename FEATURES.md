@@ -211,3 +211,29 @@ A complete inventory of everything in the app. Grouped by area.
 186. Adaptive icon + monochrome themed icon
 187. Night resources + v31 dynamic-colour resources
 188. Version 3.0 (versionCode 3)
+
+
+## 12. v3.1 — beat lines, classic black, stability
+189. **Crash fix:** palette no longer built before the Activity is attached; app opens reliably
+190. **Classic black island:** pure black body, white glyphs/bars/controls everywhere
+191. **No on-screen dragging:** the island stays exactly where the settings put it
+192. **Draggable preview in the Island tab** — place the island by dragging it in the preview (writes X/Y exactly)
+193. **Restart the island** button — re-applies every setting instantly
+194. **Beat-reactive equalizer lines** — 16-band energy, beat detection, lines jump on strong beats
+195. **Real audio analysis** via system Visualizer (RECORD_AUDIO, optional) on the global output mix
+196. **Synthetic beat** for the demo radio (~115 BPM with accented downbeats) so the lines always dance
+197. **Sensitivity slider** 1–10× for the beat detector
+198. **Lines are clipped inside the island** — they never leave its shape at any size
+199. **Beat flash** — a white glow flashes across the lines for a frame on each beat
+200. **Four equalizer styles** (Beat lines / Bars / Dots / Pulse) keep working in compact, expanded and wide views
+201. **Compact-pill title + artist** in the middle of the pill
+202. **Pill progress hairline** along the bottom edge (toggle)
+203. **Auto-collapse** with a 2–30 s timer (toggle + slider)
+204. **Quiet hours** — hide the island at night (from/to hour, wraps past midnight)
+205. **Microphone permission** flow for live beat analysis (Look → Beat lines)
+206. **Zero per-frame allocations** in the island loop (reused paints and shapes)
+207. **LRU album-art cache** (8 bitmaps) so channel hopping cannot pile up memory
+208. **Downsampled hero images** (inSampleSize) in the settings app
+209. **Dead gradient/glow code removed** — leaner, faster drawing path
+210. **Back button** works on Android 13+ (predictive-back flag removed)
+211. **Version 3.1** (versionCode 4)

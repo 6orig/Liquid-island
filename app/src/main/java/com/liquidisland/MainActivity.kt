@@ -27,10 +27,11 @@ class MainActivity : Activity() {
 
     companion object {
         private const val REQ_NOTIF = 11
+        private const val REQ_MIC = 12
     }
 
     private lateinit var prefs: Prefs
-    private var c: M3.C = M3.colors(this)
+    private var c: M3.C = M3.C_FALLBACK
     private lateinit var root: FrameLayout
     private lateinit var bodyHolder: FrameLayout
     private lateinit var navHolder: FrameLayout
@@ -91,7 +92,7 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == REQ_NOTIF) rebuild()
+        if (requestCode == REQ_NOTIF || requestCode == REQ_MIC) rebuild()
     }
 
     // ---- shell -----------------------------------------------------------------------
@@ -263,7 +264,7 @@ class MainActivity : Activity() {
         head.orientation = LinearLayout.VERTICAL
         head.setPadding(dp(8), dp(18), dp(8), dp(8))
         head.addView(M3.text(this, "Liquid Island", 30f, c.onBg, bold = true))
-        head.addView(M3.text(this, "Your island, your colors, your place on screen.", 14f, c.onSurfaceVariant))
+        head.addView(M3.text(this, "Your island, your place on screen.", 14f, c.onSurfaceVariant))
         p.addView(head)
 
         // live status card
@@ -324,7 +325,9 @@ class MainActivity : Activity() {
         val q = M3.card(this, c, 22f)
         q.addView(quickAction("⟳", "Restart SystemUI", "Manual — after toggling the Xiaomi island", { openSheet { col -> buildSystemUiSheet(col) } }))
         q.addView(M3.divider(this, c))
-        q.addView(quickAction("◉", "Test the island", "Play the demo and check position + size", { runDemo(60000, IslandService.ACTION_DEMO_LONG); tab = 2; rebuild() }))
+        q.addView(quickAction("◉", "Test the island", "Play the demo song and watch the beat lines", { runDemoSong(60000); rebuild() }))
+        q.addView(M3.divider(this, c))
+        q.addView(quickAction("♫", "Beat lines", "Sensitivity, style and microphone access", { tab = 1; rebuild() }))
         q.addView(M3.divider(this, c))
         q.addView(quickAction("✚", "Fix permissions", "Grant overlay, notification access and battery", { if (prefs.i("mode") == 2) grantWithRoot() else openOverlaySettings() }))
         p.addTop(q, 10)
@@ -333,12 +336,12 @@ class MainActivity : Activity() {
         section(p, "What's inside")
         val feat = M3.card(this, c, 22f)
         val feats = listOf(
-            "♪  Music with multi-colour art palettes",
+            "♫  Beat lines that jump on every beat",
             "⏱  Stopwatch & timers from any clock app",
             "🔔  Notifications with app icons",
             "◐  Xiaomi Hyper Island killer (root)",
             "♡  Favourites, copy, battery, clock",
-            "◌  Confetti, waves, vinyl spin, particles"
+            "◌  Confetti, vinyl spin, particles"
         )
         for (f in feats) {
             val tv = M3.text(this, f, 14f, c.onSurface)
@@ -383,88 +386,17 @@ class MainActivity : Activity() {
 
     private fun buildLook(): View {
         val p = UiKit.page(this)
-        p.addView(UiKit.hero(this, c, "Look & Feel", "Colours, shape and motion", R.drawable.hero_q2, 170))
+        p.addView(UiKit.hero(this, c, "Look & Feel", "Classic black island with beat lines", R.drawable.hero_q2, 170))
 
-        section(p, "Palette")
-        val pal = M3.card(this, c, 22f)
-        val modes = listOf("Album" to 0, "Aurora" to 1, "Neon" to 2, "Sunset" to 3, "Custom" to 4)
-        val chips = LinearLayout(this)
-        chips.orientation = LinearLayout.HORIZONTAL
-        chips.setPadding(dp(10), dp(8), dp(10), dp(4))
-        // 3 + 2 chips rows
-        val row1 = LinearLayout(this)
-        row1.orientation = LinearLayout.HORIZONTAL
-        val row2 = LinearLayout(this)
-        row2.orientation = LinearLayout.HORIZONTAL
-        for ((i, m) in modes.withIndex()) {
-            val ch = M3.chip(this, c, m.first, prefs.i("paletteMode") == m.second) {
-                prefs.setI("paletteMode", m.second)
-                rebuild()
-            }
-            (if (i < 3) row1 else row2).addView(ch, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                setMargins(dp(4), dp(2), dp(4), dp(2))
-            })
-        }
-        pal.addView(row1)
-        pal.addView(row2)
-        // palette preview strip
-        val strip = LinearLayout(this)
-        strip.orientation = LinearLayout.HORIZONTAL
-        strip.setPadding(dp(12), dp(6), dp(12), dp(10))
-        val currentPal = when (prefs.i("paletteMode")) {
-            1 -> Palette.AURORA
-            2 -> Palette.NEON
-            3 -> Palette.SUNSET
-            4 -> Palette.custom(prefs.i("custom1"), prefs.i("custom2"), prefs.i("custom3"))
-            else -> Palette.AURORA
-        }
-        for (col in currentPal) {
-            val v = View(this)
-            v.background = M3.rounded(this, col, 10f)
-            strip.addView(v, LinearLayout.LayoutParams(0, dp(26), 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
-        }
-        pal.addView(strip)
-        if (prefs.i("paletteMode") == 4) {
-            for (i in 0 until 3) {
-                val label = M3.text(this, "Colour ${i + 1}", 12.5f, c.onSurfaceVariant)
-                label.setPadding(dp(16), dp(8), dp(16), 0)
-                pal.addView(label)
-                val pick = android.widget.HorizontalScrollView(this)
-                pick.isHorizontalScrollBarEnabled = false
-                val swatchRow = LinearLayout(this)
-                swatchRow.orientation = LinearLayout.HORIZONTAL
-                val cur = prefs.i("custom" + (i + 1))
-                for (col in pickColors) {
-                    swatchRow.addView(M3.swatch(this, col, col == cur, 28, c.primary) {
-                        prefs.setI("custom" + (i + 1), col)
-                        rebuild()
-                    })
-                }
-                pick.addView(swatchRow)
-                pal.addView(pick, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-            }
-            val note = M3.text(this, "Tap a swatch to set the palette colours", 12f, c.onSurfaceVariant)
-            note.setPadding(dp(16), dp(2), dp(16), dp(10))
-            pal.addView(note)
-        }
-        p.addTop(pal, 10)
-
-        section(p, "Surface")
-        val surfCard = M3.card(this, c, 22f)
-        val bgModes = listOf("Black" to 0, "Gradient" to 1, "Auto" to 2, "Glass" to 3)
-        val bgRow = LinearLayout(this)
-        bgRow.orientation = LinearLayout.HORIZONTAL
-        bgRow.setPadding(dp(10), dp(6), dp(10), dp(10))
-        for (m in bgModes) {
-            bgRow.addView(M3.chip(this, c, m.first, prefs.i("bgMode") == m.second) {
-                prefs.setI("bgMode", m.second)
-                rebuild()
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
-        }
-        surfCard.addView(bgRow)
-        surfCard.addView(switchItem("Animated colour wash", "Rotating gradient while awake", "colorPulse"))
-        surfCard.addView(switchItem("Glowing border", "Gradient glow around the island", "glowBorder"))
-        p.addTop(surfCard, 10)
+        section(p, "The island")
+        val blackCard = M3.card(this, c, 22f)
+        val n1 = M3.text(this, "Classic black. Always.", 16f, c.onSurface, bold = true)
+        n1.setPadding(dp(8), dp(4), dp(8), dp(2))
+        blackCard.addView(n1)
+        val n2 = M3.text(this, "The island is plain black with white controls, like the original Dynamic Island. No gradients, no glow, no colour wash. Album colours are only used by this app's Material You theme.", 13f, c.onSurfaceVariant)
+        n2.setPadding(dp(8), dp(2), dp(8), dp(8))
+        blackCard.addView(n2)
+        p.addTop(blackCard, 10)
 
         section(p, "Motion")
         val mot = M3.card(this, c, 22f)
@@ -480,7 +412,6 @@ class MainActivity : Activity() {
         mot.addView(springRow)
         mot.addView(switchItem("Confetti on track change", "Particles burst when a new song starts", "confetti"))
         mot.addView(switchItem("Vinyl spin", "Album art spins while playing (expanded)", "vinylSpin"))
-        mot.addView(switchItem("Wave ribbon", "Flowing wave behind the player header", "waves"))
         mot.addView(switchItem("Ripple on tap", "Circular touch feedback", "ripple"))
         mot.addView(switchItem("Marquee long titles", "Scrolling title text", "marquee"))
         mot.addView(switchItem("Jelly press animation", "Squish on touch", "tapAnim"))
@@ -489,19 +420,42 @@ class MainActivity : Activity() {
         mot.addView(switchItem("Show hint on sleeping pill", "Dots on the idle pill", "idleHint"))
         p.addTop(mot, 10)
 
-        section(p, "Equalizer")
-        val eq = M3.card(this, c, 22f)
-        eq.addView(switchItem("Equalizer bars", "Show the animated bars", "eq"))
-        val eqRow = LinearLayout(this)
-        eqRow.orientation = LinearLayout.HORIZONTAL
-        eqRow.setPadding(dp(10), dp(2), dp(10), dp(8))
-        for ((i, n) in listOf("Bars", "Wave", "Dots", "Pulse").withIndex()) {
-            eqRow.addView(M3.chip(this, c, n, prefs.i("eqStyle") == i) {
+        section(p, "Beat lines")
+        val beat = M3.card(this, c, 22f)
+        val bDesc = M3.text(this, "The equalizer lines inside the island jump high on every beat and never leave the island — they are clipped to its shape.", 13f, c.onSurfaceVariant)
+        bDesc.setPadding(dp(16), dp(8), dp(16), dp(4))
+        beat.addView(bDesc)
+        beat.addView(switchItem("Equalizer lines", "Show the beat-reactive lines", "eq"))
+        beat.addView(switchItem("Bounce on the beat", "Lines jump high when the beat is strong", "beatBounce"))
+        val sensSl = M3.slider(this, c, "Beat sensitivity", 1, 10, prefs.i("beatSens").coerceIn(1, 10), "×") { v ->
+            prefs.setI("beatSens", v)
+        }
+        beat.addView(sensSl.root)
+        val beatRow = LinearLayout(this)
+        beatRow.orientation = LinearLayout.HORIZONTAL
+        beatRow.setPadding(dp(10), dp(2), dp(10), dp(8))
+        for ((i, n) in listOf("Beat lines", "Bars", "Dots", "Pulse").withIndex()) {
+            beatRow.addView(M3.chip(this, c, n, prefs.i("eqStyle") == i) {
                 prefs.setI("eqStyle", i); rebuild()
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
         }
-        eq.addView(eqRow)
-        p.addTop(eq, 10)
+        beat.addView(beatRow)
+        // microphone for live audio analysis
+        val micOk = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        beat.addView(quickAction("🎙", if (micOk) "Live audio analysis is on" else "Use microphone for live beat",
+            if (micOk) "Lines follow the real bass of any player" else "Recommended — reads the real beat from any music app", {
+                if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC)
+                } else toast("Microphone already granted")
+            }))
+        p.addTop(beat, 10)
+
+        section(p, "Pill")
+        val pill = M3.card(this, c, 22f)
+        pill.addView(switchItem("Progress hairline", "Thin progress line along the pill's bottom edge", "pillProgress"))
+        pill.addView(switchItem("Auto-collapse", "Close the expanded card by itself", "autoCollapse"))
+        sliderItem(pill, "Auto-collapse after", "autoCollapseSecs", 2, 30, "s")
+        p.addTop(pill, 10)
 
         section(p, "Theme")
         val th = M3.card(this, c, 22f)
@@ -517,6 +471,9 @@ class MainActivity : Activity() {
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
         }
         th.addView(thRow)
+        val thNote = M3.text(this, "Theme changes this app's colours (Material You). The island itself stays black.", 12f, c.onSurfaceVariant)
+        thNote.setPadding(dp(16), 0, dp(16), dp(10))
+        th.addView(thNote)
         p.addTop(th, 10)
 
         return UiKit.scroll(this, p)
@@ -538,12 +495,15 @@ class MainActivity : Activity() {
         head.addView(M3.text(this, "Position, size and how it behaves.", 14f, c.onSurfaceVariant))
         p.addView(head)
 
-        // live mini preview
-        val previewCard = M3.card(this, c, 24f, Color.parseColor("#0B0D14"))
+        // live mini preview — drag inside it to place the island
+        val previewCard = M3.card(this, c, 24f, Color.BLACK)
         previewCard.setPadding(dp(10), dp(10), dp(10), dp(10))
         val pv = IslandPreviewView(this, prefs)
         previewCard.addView(pv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(150)))
         p.addTop(previewCard, 10)
+        val pvHint = M3.text(this, "Drag the island in this preview to place it. It stays exactly where you put it — it never moves on the real screen.", 12f, c.onSurfaceVariant)
+        pvHint.setPadding(dp(8), dp(6), dp(8), 0)
+        p.addView(pvHint)
         previewTick = object : Runnable {
             override fun run() {
                 pv.mode = (pv.mode + 1) % 3
@@ -563,7 +523,7 @@ class MainActivity : Activity() {
         pos.addView(btnRow)
         sliderItem(pos, "X position", "x", -600, 600, "dp")
         sliderItem(pos, "Y position (from top)", "y", 0, 1200, "dp")
-        val posHint = M3.text(this, "Tip: when the island is awake, drag it anywhere on screen.", 12f, c.onSurfaceVariant)
+        val posHint = M3.text(this, "Dragging on screen is off, so the island always stays where you put it here.", 12f, c.onSurfaceVariant)
         posHint.setPadding(dp(16), dp(4), dp(16), dp(8))
         pos.addView(posHint)
         p.addTop(pos, 10)
@@ -599,7 +559,9 @@ class MainActivity : Activity() {
         beh.addView(switchItem("Peek on track change", "Expand briefly when a song starts", "peek"))
         sliderItem(beh, "Peek duration", "peekSecs", 1, 15, "s")
         beh.addView(switchItem("Hide when nothing is running", "Sleep away when idle", "hideIdle"))
-        beh.addView(switchItem("Drag to move", "Move the island with your finger", "drag"))
+        val dragNote = M3.text(this, "The island cannot be dragged on screen — its position only changes from the settings here.", 12f, c.onSurfaceVariant)
+        dragNote.setPadding(dp(16), dp(2), dp(16), dp(8))
+        beh.addView(dragNote)
         beh.addView(switchItem("Accent colours from album art", "Use album colours for the palette", "tint"))
         p.addTop(beh, 10)
 
@@ -616,6 +578,16 @@ class MainActivity : Activity() {
             rebuild()
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
         reset.addView(rr)
+        val rr2 = LinearLayout(this)
+        rr2.orientation = LinearLayout.HORIZONTAL
+        rr2.setPadding(dp(10), dp(0), dp(10), dp(8))
+        rr2.addView(M3.tonalButton(this, c, "Restart the island") {
+            restartIsland()
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
+        rr2.addView(M3.tonalButton(this, c, "♪ Test beat") {
+            runDemoSong(60000)
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
+        reset.addView(rr2)
         p.addTop(reset, 10)
 
         return UiKit.scroll(this, p)
@@ -700,6 +672,13 @@ class MainActivity : Activity() {
         cards.addView(switchItem("Stopwatch & timer", "Running clock timers appear as a timer card", "timers"))
         p.addTop(cards, 10)
 
+        section(p, "Quiet hours")
+        val quiet = M3.card(this, c, 22f)
+        quiet.addView(switchItem("Hide the island at night", "The island sleeps during your quiet hours", "quietOn"))
+        sliderItem(quiet, "From hour (24h)", "quietFrom", 0, 23, "h")
+        sliderItem(quiet, "To hour (24h)", "quietTo", 0, 23, "h")
+        p.addTop(quiet, 10)
+
         section(p, "Apps")
         val apps = M3.card(this, c, 22f)
         apps.addView(switchItem("Any media player", "Do not filter by the app list below", "anyPlayer"))
@@ -744,7 +723,7 @@ class MainActivity : Activity() {
         val diag = M3.card(this, c, 22f)
         diag.addView(quickAction("⚙", "Run diagnostics", "Check overlay, notification access, service and root", { runDiagnostics() }))
         diag.addView(M3.divider(this, c))
-        diag.addView(quickAction("ⓘ", "About", "Liquid Island 3.0 — built on pure Android framework", { openSheet { col -> buildAboutSheet(col) } }))
+        diag.addView(quickAction("ⓘ", "About", "Liquid Island 3.1 — built on pure Android framework", { openSheet { col -> buildAboutSheet(col) } }))
         p.addTop(diag, 10)
 
         return UiKit.scroll(this, p)
@@ -769,7 +748,7 @@ class MainActivity : Activity() {
 
     private fun buildAboutSheet(col: LinearLayout) {
         col.addView(M3.text(this, "Liquid Island", 22f, c.onBg, bold = true))
-        col.addView(M3.text(this, "Version 3.0 (Material You rebuild)", 13f, c.onSurfaceVariant), UiKit.lp(topDp = 4, ctx = this))
+        col.addView(M3.text(this, "Version 3.1 — classic black, beat lines", 13f, c.onSurfaceVariant), UiKit.lp(topDp = 4, ctx = this))
         col.addView(M3.text(this, "An iOS-style dynamic island for Android that can also hide the Xiaomi Hyper Island on rooted devices. Everything is drawn on one canvas with custom springs. No external libraries.", 13f, c.onSurfaceVariant), UiKit.lp(topDp = 10, ctx = this))
         col.addView(M3.outlinedButton(this, c, "Close") { closeSheet() }, UiKit.lp(topDp = 14, ctx = this))
     }
@@ -885,6 +864,21 @@ class MainActivity : Activity() {
         toast("Island enabled")
     }
 
+    /** Stops and re-starts the overlay service so every setting is re-applied. */
+    private fun restartIsland() {
+        if (!Settings.canDrawOverlays(this)) {
+            toast("Grant overlay permission first")
+            openOverlaySettings()
+            return
+        }
+        prefs.setB("enabled", true)
+        stopService(Intent(this, IslandService::class.java))
+        handler.postDelayed({
+            ensureService(null, 6)
+            toast("Island restarted")
+        }, 350)
+    }
+
     private fun disableIsland() {
         prefs.setB("enabled", false)
         stopService(Intent(this, IslandService::class.java))
@@ -951,22 +945,43 @@ class MainActivity : Activity() {
 }
 
 /**
- * Small live preview of the island drawn inside the Island tab: three states
- * cycle every 1.5 s and mirror the current size settings.
+ * Preview of the black island drawn inside the Island tab. Drag inside it to
+ * place the island: every move writes the x / y settings (the same values as
+ * the sliders), and the island on screen follows instantly. The three states
+ * cycle every 1.5 s and the beat lines dance with a synthetic beat.
  */
 class IslandPreviewView(context: android.content.Context, private val prefs: Prefs) : View(context) {
     var mode = 0
     private val bg = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-    private val g = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    private val white = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
     private val txt = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     }
     private val rect = android.graphics.RectF()
-    private val pal = Palette.AURORA
+    private val dot = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    private val strokeP = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        style = android.graphics.Paint.Style.STROKE
+        strokeWidth = 2.5f
+    }
+    private var t0 = System.nanoTime()
+    private var dragging = false
+    private var touchX = 0f
+    private var touchY = 0f
+    private var grabX = 0f
+    private var grabY = 0f
+    private var island = android.graphics.RectF()
 
-    init {
-        setLayerType(LAYER_TYPE_SOFTWARE, null)
+    private fun dp(v: Float) = v * resources.displayMetrics.density
+    private val sens get() = prefs.i("beatSens").coerceIn(1, 10) / 5f
+
+    /** Screen the top-left of the black island in preview coordinates. */
+    private fun placeIsland(w: Float, h: Float, curW: Float, curH: Float): FloatArray {
+        // x is offset from horizontal centre in dp; y is distance from the top of the screen
+        // mapped into this preview (0..1500 dp of the real screen → 0..height).
+        val cx = w / 2f + prefs.i("x") * w / 1200f
+        val top = prefs.i("y") / 1400f * h
+        return floatArrayOf((cx - curW / 2f).coerceIn(0f, (w - curW).coerceAtLeast(0f)), top.coerceIn(0f, (h - curH).coerceAtLeast(0f)))
     }
 
     override fun onDraw(canvas: android.graphics.Canvas) {
@@ -983,59 +998,118 @@ class IslandPreviewView(context: android.content.Context, private val prefs: Pre
         // mode: 0 idle, 1 compact, 2 expanded
         val curW = when (mode) { 0 -> pillW; 1 -> pillW + pillH * 2.1f; else -> expW.coerceAtMost(w - 24 * density) }
         val curH = when (mode) { 0, 1 -> pillH; else -> expH.coerceAtMost(h - 24 * density) }
-        val left = (w - curW) / 2f
-        val top = if (mode == 2) (h - curH) / 2f else 14 * density
-        rect.set(left, top, left + curW, top + curH)
+        val pos = if (dragging) {
+            floatArrayOf(
+                (touchX - grabX).coerceIn(0f, (w - curW).coerceAtLeast(0f)),
+                (touchY - grabY).coerceIn(0f, (h - curH).coerceAtLeast(0f))
+            )
+        } else placeIsland(w, h, curW, curH)
+        val left = pos[0]
+        val top = pos[1]
+        island.set(left, top, left + curW, top + curH)
         val r = curH / 2f
 
-        // gradient body
-        val colors = intArrayOf(
-            Color.parseColor("#1A1D29"), Color.parseColor("#0E1020"), Color.parseColor("#1A1D29")
-        )
-        bg.color = Color.parseColor("#0E1020")
-        canvas.drawRoundRect(rect, r, r, bg)
-        val sh = android.graphics.LinearGradient(left, top, left + curW, top + curH,
-            intArrayOf(pal[0], pal[1], pal[2]), null, android.graphics.Shader.TileMode.MIRROR)
-        g.shader = sh
-        g.alpha = if (mode == 0) 70 else 120
-        canvas.drawRoundRect(rect, r, r, g)
-        g.shader = null
-        // border glow
-        val stroke = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            style = android.graphics.Paint.Style.STROKE
-            strokeWidth = 1.6f * density
-        }
-        stroke.shader = sh
-        stroke.alpha = 200
-        canvas.drawRoundRect(rect, r, r, stroke)
+        // classic black body, tiny border like the real thing
+        bg.color = 0xFF000000.toInt()
+        canvas.drawRoundRect(island, r, r, bg)
+        strokeP.strokeWidth = 1f * density
+        strokeP.color = 0xFF2A2A2E.toInt()
+        canvas.drawRoundRect(island, r, r, strokeP)
 
-        if (mode > 0) {
-            txt.textSize = 11 * density
-            val title = if (mode == 1) "♪ Now playing" else "♪ Now playing"
-            canvas.drawText(title, left + 18 * density, top + curH / 2f + 4 * density, txt)
-            txt.textSize = 8 * density
-            txt.color = 0xFFB0B8C8.toInt()
-            if (mode == 2) {
-                canvas.drawText("Tap for the info board", left + 18 * density, top + 30 * density, txt)
-            }
+        val now = (System.nanoTime() - t0) / 1_000_000_000.0
+        val beatPhase = (now * 1.92) % 1.0
+        val beat = kotlin.math.max(0.0, 1.0 - beatPhase * 3.2).toFloat()
+
+        if (mode == 0) {
+            // sleeping pill: three faint dots
+            dot.color = 0x55FFFFFF
+            for (i in -1..1) canvas.drawCircle(left + curW / 2f + i * 7 * density, top + curH / 2f, 1.6f * density, dot)
+        } else {
+            // art square on the left + text + beat lines on the right
+            val m = 5 * density
+            rect.set(left + m, top + m, left + m + curH - 2 * m, top + curH - m)
+            white.color = 0xFF1C1C1E.toInt()
+            canvas.drawRoundRect(rect, 6 * density, 6 * density, white)
+            white.color = 0xFFFFFFFF.toInt()
+            canvas.drawCircle(rect.centerX(), rect.centerY(), rect.width() * 0.34f, white)
+
+            val tx = rect.right + 9 * density
+            txt.textSize = 10.5f * density
             txt.color = Color.WHITE
+            canvas.drawText("Now playing", tx, top + curH * 0.46f, txt)
+            txt.textSize = 7.5f * density
+            txt.color = 0xFF9A9AA2.toInt()
+            canvas.drawText("Liquid Radio", tx, top + curH * 0.74f, txt)
+
+            // beat lines in the right wing, clipped inside the pill
+            if (prefs.b("eq")) {
+                val eqX = left + curW - m - curH * 0.9f
+                val eqY = top + curH - m
+                val eqW = curH * 0.9f
+                val maxH = curH * 0.62f
+                val n = 5
+                val bw = eqW / n
+                for (i in 0 until n) {
+                    val wob = ((kotlin.math.sin(now * (3.0 + i * 0.7) + i * 1.3) + 1.0) * 0.5).toFloat()
+                    val grow = 0.22f + 0.78f * (beat * (0.55f + 0.45f * sens.coerceAtMost(1.2f)))
+                    val bh = (maxH * (0.16f + 0.55f * wob) * grow + 2 * density).coerceAtMost(maxH)
+                    dot.color = 0xFFFFFFFF.toInt()
+                    canvas.drawRoundRect(eqX + i * bw + bw * 0.18f, eqY - bh, eqX + i * bw + bw * 0.82f, eqY, bw * 0.3f, bw * 0.3f, dot)
+                }
+            }
+            // progress hairline along the bottom
+            if (prefs.b("pillProgress")) {
+                val frac = (now * 0.04 % 1.0).toFloat()
+                dot.color = 0xCCFFFFFF.toInt()
+                canvas.drawRoundRect(left + m, top + curH - 2.2f * density, left + m + (curW - 2 * m) * frac, top + curH - 1.2f * density, 0.6f * density, 0.6f * density, dot)
+            }
         }
-        if (mode == 2) {
-            // fake progress
-            val barW = curW - 36 * density
-            rect.set(left + 18 * density, top + curH - 30 * density, left + 18 * density + barW, top + curH - 26 * density)
-            g.color = 0x40FFFFFF
-            canvas.drawRoundRect(rect, 2 * density, 2 * density, g)
-            rect.right = left + 18 * density + barW * 0.45f
-            g.color = 0xE6FFFFFF.toInt()
-            canvas.drawRoundRect(rect, 2 * density, 2 * density, g)
-        }
-        // little dots
-        val dotP = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        // little state dots under the preview
         for (i in 0 until 3) {
-            dotP.color = if (i == mode) pal[0] else 0x55FFFFFF
-            canvas.drawCircle(w / 2f + (i - 1) * 12 * density, h - 8 * density, 3.5f * density, dotP)
+            dot.color = if (i == mode) Color.WHITE else 0x44FFFFFF
+            canvas.drawCircle(w / 2f + (i - 1) * 12 * density, h - 7 * density, 3f * density, dot)
         }
         invalidate()
+    }
+
+    /** Touch: drag the island to set its position in the settings (x / y). */
+    override fun onTouchEvent(ev: android.view.MotionEvent): Boolean {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        when (ev.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> {
+                touchX = ev.x
+                touchY = ev.y
+                grabX = ev.x - island.left
+                grabY = ev.y - island.top
+                dragging = true
+                parent?.requestDisallowInterceptTouchEvent(true)
+                invalidate()
+                return true
+            }
+            android.view.MotionEvent.ACTION_MOVE -> {
+                if (!dragging) return false
+                touchX = ev.x
+                touchY = ev.y
+                val density = resources.displayMetrics.density
+                val curW = when (mode) { 0 -> prefs.i("w") * density; 1 -> (prefs.i("w") + prefs.i("h") * 2.1f) * density; else -> prefs.i("ew") * density }
+                val curH = when (mode) { 0, 1 -> prefs.i("h") * density; else -> prefs.i("eh") * density }
+                val left = (touchX - grabX).coerceIn(0f, (w - curW).coerceAtLeast(0f))
+                val top = (touchY - grabY).coerceIn(0f, (h - curH).coerceAtLeast(0f))
+                // exactly the inverse of placeIsland(): centre offset = x·w/1200, top = y/1400·h
+                val realX = (((left + curW / 2f) - w / 2f) * 1200f / w).toInt().coerceIn(-600, 600)
+                val realY = (top / h * 1400f).toInt().coerceIn(0, 1200)
+                prefs.setI("x", realX)
+                prefs.setI("y", realY)
+                invalidate()
+                return true
+            }
+            android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                dragging = false
+                invalidate()
+                return true
+            }
+        }
+        return super.onTouchEvent(ev)
     }
 }
