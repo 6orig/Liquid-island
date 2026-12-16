@@ -21,7 +21,7 @@ data class Track(
     /** Friendly app name for the info panel. */
     fun source(ctx: Context?): String {
         if (appLabel.isNotEmpty()) return appLabel
-        if (pkg == "demo") return "Liquid Island"
+        if (pkg == "demo") return "M Island"
         if (ctx != null) {
             try {
                 val pm = ctx.packageManager

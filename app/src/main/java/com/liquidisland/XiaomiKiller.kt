@@ -37,11 +37,11 @@ object XiaomiKiller {
         MOD=/data/adb/modules/$MODULE_ID
         mkdir -p ${'$'}MOD
         echo "id=$MODULE_ID" > ${'$'}MOD/module.prop
-        echo "name=Liquid Island - hide Hyper Island" >> ${'$'}MOD/module.prop
+        echo "name=M Island - hide Hyper Island" >> ${'$'}MOD/module.prop
         echo "version=1.0" >> ${'$'}MOD/module.prop
         echo "versionCode=1" >> ${'$'}MOD/module.prop
-        echo "author=Liquid Island" >> ${'$'}MOD/module.prop
-        echo "description=Disables Xiaomi Super Island so Liquid Island can take its place" >> ${'$'}MOD/module.prop
+        echo "author=M Island" >> ${'$'}MOD/module.prop
+        echo "description=Disables Xiaomi Super Island so M Island can take its place" >> ${'$'}MOD/module.prop
         printf 'persist.sys.feature.island=false\nfeature.island.debug=false\n' > ${'$'}MOD/system.prop
     """.trimIndent()
 

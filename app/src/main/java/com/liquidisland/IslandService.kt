@@ -27,7 +27,13 @@ class IslandService : Service() {
         const val ACTION_DEMO_LONG = "com.liquidisland.DEMO_LONG"
         const val ACTION_DEMO_SONG = "com.liquidisland.DEMO_SONG"
         const val EXTRA_SONG = "song"
+        const val ACTION_PLAY_PAUSE = "com.liquidisland.PLAY_PAUSE"
+        const val ACTION_NEXT = "com.liquidisland.NEXT"
+        const val ACTION_PREV = "com.liquidisland.PREV"
         private const val CHANNEL = "island"
+        private const val CHANNEL_MEDIA = "island_media"
+        private const val NOTIF_ID = 1
+        private const val NOTIF_MEDIA_ID = 2
 
         @Volatile
         var running = false
@@ -175,6 +181,9 @@ class IslandService : Service() {
             return START_NOT_STICKY
         }
         when (intent?.action) {
+            ACTION_PLAY_PAUSE -> tracker.playPause()
+            ACTION_NEXT -> tracker.next()
+            ACTION_PREV -> tracker.prev()
             ACTION_DEMO -> {
                 tracker.demo(15000)
                 handler.removeCallbacks(stopAfterDemo)
@@ -213,7 +222,10 @@ class IslandService : Service() {
         } catch (e: Exception) {
         }
         tracker.stop()
-        BeatEngine.detach()
+        try {
+            getSystemService(NotificationManager::class.java).cancel(NOTIF_MEDIA_ID)
+        } catch (e: Exception) {
+        }
         removeOverlay()
         super.onDestroy()
     }
@@ -221,25 +233,83 @@ class IslandService : Service() {
     private fun createChannel() {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL, "Liquid Island", NotificationManager.IMPORTANCE_MIN).apply {
+            NotificationChannel(CHANNEL, "M Island", NotificationManager.IMPORTANCE_MIN).apply {
                 setShowBadge(false)
                 lockscreenVisibility = Notification.VISIBILITY_SECRET
             }
         )
+        // Media card in the shade with real play / pause / next / previous buttons.
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_MEDIA, "M Island media controls", NotificationManager.IMPORTANCE_LOW).apply {
+                setShowBadge(false)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                setSound(null, null)
+                enableVibration(false)
+            }
+        )
     }
 
+    private fun pi(req: Int, intent: Intent): android.app.PendingIntent =
+        android.app.PendingIntent.getService(
+            this, req, intent,
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+        )
+
     private fun buildNotification(): Notification {
-        val pi = android.app.PendingIntent.getActivity(
+        val open = android.app.PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java),
             android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
         )
         return Notification.Builder(this, CHANNEL)
-            .setContentTitle("Liquid Island is running")
+            .setContentTitle("M Island is running")
             .setContentText("Tap to open settings")
-            .setContentIntent(pi)
+            .setContentIntent(open)
             .setSmallIcon(R.drawable.ic_stat)
             .setOngoing(true)
             .build()
+    }
+
+    /** The media card: current song + transport buttons, straight in the shade. */
+    private fun buildMediaNotification(t: Track): Notification {
+        val open = android.app.PendingIntent.getActivity(
+            this, 1,
+            Intent(this, MainActivity::class.java),
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+        )
+        val b = Notification.Builder(this, CHANNEL_MEDIA)
+            .setContentTitle(t.title.ifEmpty { "Now playing" })
+            .setContentText(listOf(t.artist, t.album).filter { it.isNotEmpty() }.joinToString(" — ").ifEmpty { "M Island" })
+            .setSmallIcon(R.drawable.ic_stat)
+            .setContentIntent(open)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setShowWhen(false)
+            .addAction(Notification.Action.Builder(null, "Previous", pi(10, Intent(this, IslandService::class.java).setAction(ACTION_PREV))).build())
+            .addAction(Notification.Action.Builder(null, if (t.playing) "Pause" else "Play", pi(11, Intent(this, IslandService::class.java).setAction(ACTION_PLAY_PAUSE))).build())
+            .addAction(Notification.Action.Builder(null, "Next", pi(12, Intent(this, IslandService::class.java).setAction(ACTION_NEXT))).build())
+        if (t.art != null) b.setLargeIcon(t.art)
+        return b.build()
+    }
+
+    private var mediaNotifKey = ""
+
+    private fun updateMediaNotification() {
+        val nm = getSystemService(NotificationManager::class.java)
+        val t = current
+        if (t == null || !prefs.b("mediaNotif")) {
+            if (mediaNotifKey.isNotEmpty()) {
+                nm.cancel(NOTIF_MEDIA_ID)
+                mediaNotifKey = ""
+            }
+            return
+        }
+        val key = t.key() + "|" + t.playing
+        if (key == mediaNotifKey) return
+        mediaNotifKey = key
+        try {
+            nm.notify(NOTIF_MEDIA_ID, buildMediaNotification(t))
+        } catch (e: Exception) {
+        }
     }
 
     private fun pushToView() {
@@ -247,13 +317,12 @@ class IslandService : Service() {
         if (v != null) {
             v.update(current, timers, notices)
         }
+        updateMediaNotification()
         syncOverlay()
     }
 
     private fun onTrack(t: Track?, reason: String) {
         current = t
-        // feed the beat engine: real audio spectrum when possible, demo beat for Liquid Radio
-        if (t != null) BeatEngine.attach(this, t.sessionId, t.pkg == "demo") else BeatEngine.detach()
         pushToView()
         if (t != null && t.playing && reason == "track" && prefs.b("peek")) {
             view?.peek(prefs.i("peekSecs"))
@@ -270,6 +339,10 @@ class IslandService : Service() {
                     if (key == "notifs" && Notifier.listener != null) lastNoticeKey = ""
                 }
                 pushToView()
+            }
+            "mediaNotif" -> {
+                mediaNotifKey = ""
+                updateMediaNotification()
             }
             "mode" -> {}
             "enabled" -> {
@@ -344,6 +417,19 @@ class IslandService : Service() {
         v.batteryLevel = lastBattery
         v.charging = lastCharging
         v.onScreen(screenOn)
+        // camera cutout position so the expanded card never hides behind it
+        try {
+            if (Build.VERSION.SDK_INT >= 31) {
+                val dm = resources.displayMetrics
+                val ci = wm.maximumWindowMetrics.windowInsets.getInsetsIgnoringVisibility(android.view.WindowInsets.Type.displayCutout())
+                if (ci.top > 0 || ci.left > 0 || ci.right > 0) {
+                    v.cameraLeft = ci.left
+                    v.cameraRight = dm.widthPixels - ci.right
+                    v.cameraBottom = ci.top
+                }
+            }
+        } catch (e: Exception) {
+        }
         // CRITICAL: sizes must be computed before the view is added (v2 bug)
         v.reload()
         v.update(current, timers, notices)
@@ -358,7 +444,7 @@ class IslandService : Service() {
             PixelFormat.TRANSLUCENT
         )
         p.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-        p.title = "LiquidIsland"
+        p.title = "MIsland"
         if (Build.VERSION.SDK_INT >= 28) {
             p.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }

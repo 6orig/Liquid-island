@@ -1,17 +1,21 @@
-# Liquid Island
+# M Island
 
-An iOS-style Dynamic Island for Android — rebuilt as a **Material You** app in v3.
+A black Dynamic Island for Android, built as a **Material You** app.
 
 It floats on your screen, shows what is playing (Spotify, YouTube Music, Lark Player, VLC and more), turns into a colorful music card, and expands step by step:
 **pill → compact → player → wide info panel**. On rooted Xiaomi / Redmi / POCO devices it also turns off Xiaomi's own Hyper Island (Super Island) so the two never fight.
 
-> **v3.1 — what's new**
-> - **Fixed the crash on launch.** The Material palette was being built in a field initializer before the Activity was attached (null `applicationContext`), so the app died the instant it opened. All context work now happens in `onCreate`, and `Prefs` is null-safe.
-> - **The island is classic black.** Pure black body, white controls, no gradients, no glow, no colour wash. The Settings app still uses Material You colours.
-> - **The island can no longer be dragged on screen.** It stays exactly where the settings put it — position only changes from the sliders, presets, or by dragging the island in the live preview inside the Island tab. A "Restart the island" button re-applies everything.
-> - **Beat lines.** The equalizer inside the island follows the beat: real audio spectrum via the microphone (optional, RECORD_AUDIO) or a synced synthetic beat for the built-in demo radio. Lines jump high on strong beats and are clipped inside the island — they never leave it. New sensitivity slider (1–10×) and 4 styles.
-> - **More features:** pill progress hairline, auto-collapse timer, quiet hours at night, microphone toggle, and the return of the compact-pill title.
-> - **Optimized:** zero per-frame allocations in the island loop, LRU album-art cache, downsampled hero images, dead gradient code removed.
+> **v4.0 “M Island” — what's new**
+> - **Renamed to M Island** — same app, new name and icon label.
+> - **Pure black, always.** The island body is completely black in every state. The only colour is a **small gradient at the bottom edge in the colour of the song's cover** — green cover → green glow, red → red — fading to black above it. Switch it between *Song colour*, *Material You* or *Off*, and tune size + strength.
+> - **Smaller content.** Text, icons and cover art inside the island are scaled down (Content scale slider, 70–130%) so everything breathes.
+> - **Calm, normal animations.** No more jelly wiggle. A tap gives a small gentle bounce; **holding presses a little deeper**, and releasing springs back. Nothing over the top.
+> - **Cover art pops with the island** when it expands — the same spring as the island itself.
+> - **Never hidden by the camera.** The expanded card slides below the front camera cutout automatically (toggle in Look → Pill).
+> - **Beat lines are gone.** The old equalizer lines and microphone analysis were removed completely.
+> - **Locked in place.** The island cannot be moved by hand anywhere — not on screen and not in the preview. Only the position sliders and presets move it.
+> - **New: media card in the shade** — play / pause / previous / next buttons for the current song, right in the notification panel (toggle in More → Cards).
+> - **Material You throughout** — your wallpaper palette drives the app; System / Light / Dark supported.
 
 ## Install
 

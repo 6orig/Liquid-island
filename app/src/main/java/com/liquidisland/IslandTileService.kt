@@ -15,7 +15,7 @@ class IslandTileService : TileService() {
         val prefs = Prefs(this)
         t.state = if (prefs.b("enabled") && IslandService.running) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         if (Build.VERSION.SDK_INT >= 29) t.subtitle = if (t.state == Tile.STATE_ACTIVE) "Island on" else "Island off"
-        t.label = "Liquid Island"
+        t.label = "M Island"
         t.icon = Icon.createWithResource(this, R.drawable.ic_tile)
         t.updateTile()
     }
@@ -43,7 +43,7 @@ class IslandTileService : TileService() {
         val t = qsTile
         if (t != null) {
             t.state = if (prefs.b("enabled")) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
-            t.label = "Liquid Island"
+            t.label = "M Island"
             t.icon = Icon.createWithResource(this, R.drawable.ic_tile)
             t.updateTile()
         }

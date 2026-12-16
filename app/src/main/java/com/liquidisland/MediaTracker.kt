@@ -269,7 +269,7 @@ class MediaTracker(
         val e = DemoLibrary.entry(demoIndex)
         val art = IslandGfx.art(ctx, e.artRes)
         val pal = Palette.fromBitmap(art)
-        val t = Track("demo", e.title, e.artist, art, true, demoDuration, e.album, pal, "Liquid Island")
+        val t = Track("demo", e.title, e.artist, art, true, demoDuration, e.album, pal, "M Island")
         current = null
         demoCurrent = t
         demoPaused = false

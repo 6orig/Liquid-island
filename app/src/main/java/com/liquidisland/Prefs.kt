@@ -15,7 +15,8 @@ class Prefs(ctx: Context) {
             "bw" to 370, "bh" to 430,
             "x" to 0, "y" to 11, "corner" to 40, "scale" to 100,
             "peekSecs" to 4, "spring" to 1,
-            "peek" to true, "hideIdle" to false, "tapAnim" to true, "tint" to true, "eq" to true,
+            "peek" to true, "hideIdle" to false, "tapAnim" to true,
+            "artPop" to true, "tint" to true, "eq" to true,
             "spotify" to true, "lark" to true, "anyPlayer" to false, "enabled" to false,
             // palette
             "paletteMode" to 0,
@@ -35,7 +36,7 @@ class Prefs(ctx: Context) {
             "drag" to false,
             "haptics" to true,
             "ripple" to true,
-            "confetti" to true,
+            "confetti" to false,
             "vinylSpin" to true,
             "waves" to true,
             "marquee" to true,
@@ -43,9 +44,15 @@ class Prefs(ctx: Context) {
             "idleHint" to true,
             "squircle" to false,
             "eqStyle" to 0,
-            // beat-reactive lines
-            "beatBounce" to true,
-            "beatSens" to 5,
+            // bottom glow colour (driven by the song)
+            "colorSource" to 0,     // 0 = song colour, 1 = Material You
+            "glowStyle" to 0,       // 0 = bottom gradient, 1 = soft tint, 2 = off
+            "glowIntensity" to 65,  // %
+            "glowHeight" to 38,     // % of island height
+            // content size inside the pill
+            "contentScale" to 100,  // %
+            // never hide content behind the camera cutout
+            "avoidCamera" to true,
             // pill + auto collapse
             "pillProgress" to true,
             "autoCollapse" to false,
@@ -59,7 +66,8 @@ class Prefs(ctx: Context) {
             // apps
             "extraApps" to "",
             "favorites" to "",
-            "boot" to true
+            "boot" to true,
+            "mediaNotif" to true
         )
     }
 
