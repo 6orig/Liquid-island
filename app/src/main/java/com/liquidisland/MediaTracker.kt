@@ -37,6 +37,8 @@ class MediaTracker(
     private var demoUntil = 0L
     private var cachedUri: String? = null
     private var cachedBmp: Bitmap? = null
+    private var lastPaletteKey = ""
+    private var lastPalette: IntArray = Palette.DEFAULT
 
     private val retry = Runnable { attach() }
 
@@ -100,10 +102,7 @@ class MediaTracker(
         }
     }
 
-    private fun allowed(pkg: String): Boolean =
-        prefs.b("anyPlayer") ||
-            (prefs.b("spotify") && pkg == "com.spotify.music") ||
-            (prefs.b("lark") && pkg == "com.dywx.larkplayer")
+    private fun allowed(pkg: String): Boolean = AppMatcher.allowedPlayer(prefs, pkg)
 
     private fun refresh(list: List<MediaController>) {
         ctrls.forEach { it.unregisterCallback(cb) }
@@ -128,6 +127,7 @@ class MediaTracker(
         val artist = m?.getString(MediaMetadata.METADATA_KEY_ARTIST)
             ?: m?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
             ?: m?.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE) ?: ""
+        val album = m?.getString(MediaMetadata.METADATA_KEY_ALBUM) ?: ""
         var art = m?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
             ?: m?.getBitmap(MediaMetadata.METADATA_KEY_ART)
             ?: m?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
@@ -139,10 +139,18 @@ class MediaTracker(
         }
         val playing = c.playbackState?.state == PlaybackState.STATE_PLAYING
         val duration = m?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
-        val key = c.packageName + title + artist
+        val key = c.packageName + title + artist + album
         val reason = if (key != lastKey) "track" else "state"
         lastKey = key
-        onChange(Track(c.packageName, title, artist, art, playing, duration), reason)
+        val paletteKey = key + "|" + (art?.hashCode() ?: 0)
+        if (paletteKey != lastPaletteKey) {
+            lastPaletteKey = paletteKey
+            lastPalette = Palette.fromBitmap(art)
+        }
+        onChange(
+            Track(c.packageName, title, artist, art, playing, duration, album, lastPalette),
+            reason
+        )
     }
 
     private fun loadUri(uri: String): Bitmap? {
@@ -171,7 +179,7 @@ class MediaTracker(
 
     fun position(): Long {
         val now = SystemClock.elapsedRealtime()
-        if (now < demoUntil) return now - demoStart + 30000
+        if (now < demoUntil) return (now - demoStart + 30000).coerceAtMost(214000L)
         val s = current?.playbackState ?: return 0L
         var p = s.position
         if (s.state == PlaybackState.STATE_PLAYING) {
@@ -217,14 +225,18 @@ class MediaTracker(
         }
     }
 
-    /** Shows a fake track for 15 seconds so the island can be previewed without music. */
-    fun demo() {
+    /** Shows a fake track for as long as [runMs] so the island can be previewed without music. */
+    fun demo(runMs: Long = 15000) {
         demoStart = SystemClock.elapsedRealtime()
-        demoUntil = demoStart + 15000
-        onChange(Track("demo", "Liquid Island", "Demo track", null, true, 214000L), "track")
+        demoUntil = demoStart + runMs
+        val pal = Palette.IDLE.copyOf()
+        pal[0] = 0xFF00E5A8.toInt()
+        pal[1] = 0xFF00B0FF.toInt()
+        pal[2] = 0xFF7C4DFF.toInt()
+        onChange(Track("demo", "Liquid Island", "Demo track", null, true, 214000L, "Aurora Dreams", pal, "Liquid Island"), "track")
         handler.postDelayed({
             demoUntil = 0L
             publish()
-        }, 15100)
+        }, runMs + 100)
     }
 }

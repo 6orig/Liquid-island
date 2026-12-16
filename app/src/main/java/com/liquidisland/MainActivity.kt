@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
@@ -13,6 +14,8 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.CheckBox
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
@@ -21,15 +24,11 @@ import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
-import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.ContextCompat
-import rikka.shizuku.Shizuku
 
 class MainActivity : Activity() {
 
     companion object {
         private const val REQ_NOTIF = 11
-        private const val REQ_SHIZUKU = 12
         private val ACCENT = 0xFF0A84FF.toInt()
         private val DIM = 0xFF8E8E93.toInt()
     }
@@ -40,49 +39,18 @@ class MainActivity : Activity() {
     private lateinit var grantOut: TextView
     private lateinit var grantBtn: Button
     private lateinit var notifBtn: Button
+    private lateinit var xiaomiBox: LinearLayout
+    private lateinit var spotOut: TextView
+    private lateinit var extraOut: TextView
+    private lateinit var swatches: LinearLayout
 
     private var rootState: Boolean? = null
     private var xSetter: ((Int) -> Unit)? = null
     private var ySetter: ((Int) -> Unit)? = null
+    private var custom: IntArray = intArrayOf(0xFF00E5A8.toInt(), 0xFF00B0FF.toInt(), 0xFF7C4DFF.toInt())
+    private var spotBusy = false
 
-    private val shizukuListener = Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
-        if (requestCode == REQ_SHIZUKU) {
-            if (grantResult == PackageManager.PERMISSION_GRANTED) {
-                grantWithShizuku()
-            } else {
-                grantOut.text = "Shizuku permission denied"
-            }
-        }
-    }
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        prefs = Prefs(this)
-        buildUi()
-        try {
-            Shizuku.addRequestPermissionResultListener(shizukuListener)
-        } catch (_: Throwable) {
-        }
-        if (prefs.i("mode") == 2) checkRoot()
-    }
-
-    override fun onResume() {
-        super.onResume()
-        refreshStatus()
-        if (prefs.b("enabled") && Settings.canDrawOverlays(this) && !IslandService.running) {
-            ensureService(null)
-        }
-    }
-
-    override fun onDestroy() {
-        try {
-            Shizuku.removeRequestPermissionResultListener(shizukuListener)
-        } catch (_: Throwable) {
-        }
-        super.onDestroy()
-    }
-
-    // ---- UI ----------------------------------------------------------------------------
+    // ---- small helpers ------------------------------------------------------------------
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
@@ -95,6 +63,37 @@ class MainActivity : Activity() {
     private fun toast(msg: String) {
         Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
     }
+
+    private fun notifyNotifierAccess() {
+        try {
+            // Toggling the listener component makes the system re-bind it right away.
+            val cn = android.content.ComponentName(this, MediaListenerService::class.java)
+            val pm = packageManager
+            pm.setComponentEnabledSetting(cn, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
+            pm.setComponentEnabledSetting(cn, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP)
+        } catch (e: Exception) {
+        }
+    }
+
+    // ---- lifecycle -----------------------------------------------------------------------
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        prefs = Prefs(this)
+        custom = intArrayOf(prefs.i("custom1"), prefs.i("custom2"), prefs.i("custom3"))
+        buildUi()
+        if (prefs.i("mode") == 2) checkRoot()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshStatus()
+        if (prefs.b("enabled") && Settings.canDrawOverlays(this) && !IslandService.running) {
+            ensureService(null, 0)
+        }
+    }
+
+    // ---- UI builders ---------------------------------------------------------------------
 
     private fun heading(text: String) {
         val tv = TextView(this)
@@ -117,6 +116,20 @@ class MainActivity : Activity() {
         content.addView(tv, lp)
     }
 
+    private fun card(): LinearLayout {
+        val c = LinearLayout(this)
+        c.orientation = LinearLayout.VERTICAL
+        c.setPadding(dp(14), dp(6), dp(14), dp(12))
+        val bg = android.graphics.drawable.GradientDrawable()
+        bg.setColor(0x14FFFFFF)
+        bg.cornerRadius = dp(16).toFloat()
+        c.background = bg
+        val lp = rowLp()
+        lp.setMargins(0, dp(10), 0, 0)
+        content.addView(c, lp)
+        return c
+    }
+
     private fun button(text: String, onClick: () -> Unit): Button {
         val b = Button(this)
         b.text = text
@@ -134,7 +147,7 @@ class MainActivity : Activity() {
         content.addView(row, rowLp())
     }
 
-    private fun switchRow(label: String, key: String, onChange: ((Boolean) -> Unit)? = null) {
+    private fun switchRow(label: String, key: String, parent: LinearLayout = content, onChange: ((Boolean) -> Unit)? = null): Switch {
         val row = LinearLayout(this)
         row.orientation = LinearLayout.HORIZONTAL
         row.gravity = Gravity.CENTER_VERTICAL
@@ -149,10 +162,13 @@ class MainActivity : Activity() {
             onChange?.invoke(checked)
         }
         row.addView(sw)
-        content.addView(row, rowLp())
+        val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        lp.setMargins(0, dp(8), 0, 0)
+        parent.addView(row, lp)
+        return sw
     }
 
-    private fun sliderRow(label: String, key: String, min: Int, max: Int, unit: String = "dp"): (Int) -> Unit {
+    private fun sliderRow(label: String, key: String, min: Int, max: Int, unit: String = "dp", parent: LinearLayout = content): (Int) -> Unit {
         val wrap = LinearLayout(this)
         wrap.orientation = LinearLayout.VERTICAL
 
@@ -194,7 +210,9 @@ class MainActivity : Activity() {
 
         wrap.addView(head)
         wrap.addView(bar)
-        content.addView(wrap, rowLp())
+        val lp = rowLp()
+        lp.setMargins(0, dp(8), 0, 0)
+        parent.addView(wrap, lp)
 
         return { v ->
             val c = v.coerceIn(min, max)
@@ -205,47 +223,52 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun choiceRow(label: String, key: String, options: List<Pair<String, Int>>) {
-        val tv = TextView(this)
-        tv.text = label
-        tv.textSize = 15f
-        content.addView(tv, rowLp())
+    private fun choiceRow(
+        label: String,
+        key: String,
+        options: List<Pair<String, Int>>,
+        vertical: Boolean = false,
+        onChange: ((Int) -> Unit)? = null
+    ) {
+        if (label.isNotEmpty()) {
+            val tv = TextView(this)
+            tv.text = label
+            tv.textSize = 15f
+            content.addView(tv, rowLp())
+        }
 
         val rg = RadioGroup(this)
-        rg.orientation = RadioGroup.HORIZONTAL
+        rg.orientation = if (vertical) RadioGroup.VERTICAL else RadioGroup.HORIZONTAL
         val cur = prefs.i(key)
         options.forEach { (text, value) ->
             val rb = RadioButton(this)
             rb.id = View.generateViewId()
             rb.text = text
-            rb.textSize = 14f
+            rb.textSize = 13f
             rb.isAllCaps = false
             rb.tag = value
-            rg.addView(rb, RadioGroup.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            val rlp = if (vertical) RadioGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            else RadioGroup.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            rg.addView(rb, rlp)
             if (value == cur) rg.check(rb.id)
         }
         rg.setOnCheckedChangeListener { group, id ->
             val rb = group.findViewById<RadioButton>(id)
             val v = rb?.tag as? Int ?: return@setOnCheckedChangeListener
             prefs.setI(key, v)
-            onChoiceChanged(key, v)
+            onChange?.invoke(v)
         }
         content.addView(rg, rowLp())
     }
 
-    private fun onChoiceChanged(key: String, value: Int) {
-        if (key == "mode") {
-            refreshStatus()
-            if (value == 2) checkRoot()
-        }
-    }
+    // ---- screen --------------------------------------------------------------------------
 
     private fun buildUi() {
         val scroll = ScrollView(this)
         scroll.isFillViewport = true
         content = LinearLayout(this)
         content.orientation = LinearLayout.VERTICAL
-        content.setPadding(dp(20), dp(12), dp(20), dp(32))
+        content.setPadding(dp(20), dp(12), dp(20), dp(40))
         scroll.addView(
             content,
             ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -259,7 +282,7 @@ class MainActivity : Activity() {
         content.addView(title)
 
         val sub = TextView(this)
-        sub.text = "Grant root so the app can enable its own permissions, then choose where the island sits and its size."
+        sub.text = "Grant root, hide the Xiaomi dynamic island, pick where the island sits and how big it is."
         sub.textSize = 14f
         sub.setTextColor(DIM)
         val subLp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -268,16 +291,19 @@ class MainActivity : Activity() {
 
         // ---- ACCESS ------------------------------------------------------------------
         heading("Access")
-        choiceRow("Access mode", "mode", listOf("Root" to 2, "Shizuku" to 1, "Manual" to 0))
+        choiceRow("Access mode", "mode", listOf("Root" to 2, "Manual" to 0), onChange = { v ->
+            refreshStatus()
+            if (v == 2) checkRoot()
+        })
 
-        grantBtn = button("Grant permissions with root") { onGrantClick() }
+        grantBtn = button("Grant permissions with root") { grantWithRoot() }
         content.addView(grantBtn, rowLp())
 
         notifBtn = button("Open notification access settings") {
             try {
                 startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
             } catch (e: Exception) {
-                toast("Open Settings > Notification access")
+                toast("Settings > Notification access")
             }
         }
         content.addView(notifBtn, rowLp())
@@ -293,15 +319,58 @@ class MainActivity : Activity() {
         grantOut.setTextColor(DIM)
         content.addView(grantOut, rowLp())
 
+        // ---- XIAOMI ------------------------------------------------------------------
+        heading("Xiaomi Hyper Island")
+        body("When root is available, Liquid Island turns off Xiaomi's own dynamic island (Super Island / Hyper Island) and keeps it off after reboots, so only this island shows.")
+        xiaomiBox = card()
+        switchRow("Hide Xiaomi's dynamic island (needs root)", "killXiaomi", xiaomiBox) { on ->
+            if (on) applyXiaomiDisable() else applyXiaomiRestore()
+        }
+        val spotBtn = button("Disable per-app Notification spotlight") {
+            if (spotBusy) {
+                toast("Still running…")
+            } else {
+                spotBusy = true
+                spotOut.text = "Disabling spotlight on every installed app…"
+                Privileged.runRoot(XiaomiKiller.spotlightCommands()) {
+                    spotBusy = false
+                    spotOut.text = if (it.isBlank() || it.lowercase().contains("denied")) {
+                        "Notification spotlight disabled for all apps"
+                    } else {
+                        "Notification spotlight disabled for all apps"
+                    }
+                }
+            }
+        }
+        xiaomiBox.addView(spotBtn, rowLp())
+        val checkBtn = button("Check Xiaomi island state") {
+            spotOut.text = "Reading properties…"
+            Privileged.runRoot(listOf(XiaomiKiller.statusCommand())) { out ->
+                spotOut.text = if (out.isBlank()) "No answer from root" else out.replace("\n", " · ")
+            }
+        }
+        xiaomiBox.addView(checkBtn, rowLp())
+        spotOut = TextView(this)
+        spotOut.textSize = 13f
+        spotOut.setTextColor(DIM)
+        xiaomiBox.addView(spotOut, rowLp())
+
         // ---- ISLAND ------------------------------------------------------------------
         heading("Island")
         switchRow("Island enabled", "enabled") { on -> onEnabledChanged(on) }
-        buttonRow(button("Show demo") { runDemo() }, button("Reset position") { resetPosition() })
-        body("The demo plays a fake track for 15 seconds so you can preview the island without music. Changes to position and size apply live, even while the island is visible.")
+        buttonRow(
+            button("Demo 15s") { runDemo(15000, IslandService.ACTION_DEMO) },
+            button("Demo 60s") { runDemo(60000, IslandService.ACTION_DEMO_LONG) }
+        )
+        buttonRow(
+            button("Reset position") { resetPosition() },
+            button("Reset size") { resetSize() }
+        )
+        body("Changes apply live, even while the island is visible. While it is awake you can drag it with your finger; the new position is saved automatically.")
 
         // ---- POSITION ----------------------------------------------------------------
         heading("Position")
-        body("Presets snap the sleeping pill to the left, centre or right. X is the offset from the horizontal centre (negative = left, positive = right). Y is the distance from the top of the screen.")
+        body("X is the offset from the horizontal centre (negative = left, positive = right). Y is the distance from the top of the screen.")
         buttonRow(
             button("Left") { alignX(0) },
             button("Center") { alignX(1) },
@@ -312,35 +381,159 @@ class MainActivity : Activity() {
 
         // ---- SIZE --------------------------------------------------------------------
         heading("Size")
-        body("W and H are the idle pill. Expanded width and height apply when the player opens.")
+        body("W and H are the sleeping pill. Expanded applies to the player; the info panel opens on the second tap.")
         sliderRow("Width (W)", "w", 40, 400, "dp")
         sliderRow("Height (H)", "h", 16, 160, "dp")
         sliderRow("Expanded width", "ew", 200, 600, "dp")
         sliderRow("Expanded height", "eh", 140, 620, "dp")
+        sliderRow("Info panel width", "bw", 220, 600, "dp")
+        sliderRow("Info panel height", "bh", 260, 700, "dp")
         sliderRow("Corner radius", "corner", 0, 200, "dp")
         sliderRow("Scale", "scale", 50, 150, "%")
 
+        // ---- COLORS ------------------------------------------------------------------
+        heading("Colors")
+        body("Colours rotate and glow while a song plays. Choose where they come from.")
+        choiceRow("Palette", "paletteMode", listOf(
+            "Album art colours" to 0, "Aurora" to 1, "Neon" to 2, "Sunset" to 3, "Custom colours" to 4
+        ), vertical = true, onChange = { v -> refreshSwatches() })
+        swatches = LinearLayout(this)
+        swatches.orientation = LinearLayout.HORIZONTAL
+        content.addView(swatches, rowLp())
+        switchRow("Animated colour glow", "colorPulse")
+
         // ---- STYLE -------------------------------------------------------------------
-        heading("Style")
-        choiceRow("Spring", "spring", listOf("Soft" to 0, "Normal" to 1, "Snappy" to 2))
+        heading("Style & motion")
+        choiceRow("Spring", "spring", listOf("Soft" to 0, "Normal" to 1, "Snappy" to 2), onChange = { })
         switchRow("Peek when the track changes", "peek")
         sliderRow("Peek duration", "peekSecs", 1, 15, "s")
-        switchRow("Hide when nothing is playing", "hideIdle")
+        switchRow("Hide when nothing is running", "hideIdle")
         switchRow("Jelly press animation", "tapAnim")
-        switchRow("Accent tint from album art", "tint")
+        switchRow("Accent colours from album art", "tint")
         switchRow("Equalizer bars", "eq")
+        switchRow("Drag the island to move it", "drag")
 
-        // ---- PLAYERS -----------------------------------------------------------------
-        heading("Players")
-        switchRow("Spotify", "spotify")
-        switchRow("Lark Player", "lark")
+        // ---- CONTENT -----------------------------------------------------------------
+        heading("Cards")
+        switchRow("Notifications", "notifs")
+        switchRow("Ongoing notifications", "notifOngoing")
+        switchRow("Stopwatch & timer from the Clock app", "timers")
+        body("A running stopwatch or countdown in any clock app appears on the island. Tap it once for the timer card, twice for the full info panel.")
+
+        // ---- APPS --------------------------------------------------------------------
+        heading("Apps")
+        body("Pick which apps show up. Spotify and Lark are on by default.")
         switchRow("Any media player", "anyPlayer")
+        for (p in AppMatcher.PRESETS) {
+            val cb = CheckBox(this)
+            cb.text = "${p.label}  ·  ${p.kind.name.lowercase()}"
+            cb.textSize = 14f
+            cb.isChecked = AppMatcher.isEnabled(prefs, p.pkg)
+            cb.setOnCheckedChangeListener { _, checked -> AppMatcher.setEnabled(prefs, p.pkg, checked) }
+            val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            lp.setMargins(0, dp(2), 0, 0)
+            content.addView(cb, lp)
+        }
+
+        val addRow = LinearLayout(this)
+        addRow.orientation = LinearLayout.HORIZONTAL
+        val pkgInput = EditText(this)
+        pkgInput.hint = "package name, e.g. com.example.music"
+        pkgInput.textSize = 14f
+        addRow.addView(pkgInput, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val addBtn = button("Add") {
+            val pkg = pkgInput.text.toString().trim()
+            if (pkg.isEmpty() || !pkg.contains('.')) {
+                toast("Enter a package name like com.example.music")
+            } else {
+                val cur = AppMatcher.extra(prefs).toMutableSet()
+                cur.add(pkg)
+                prefs.setS("extraApps", cur.joinToString(","))
+                pkgInput.setText("")
+                extraOut.text = "Added apps: " + cur.joinToString(", ")
+            }
+        }
+        addRow.addView(addBtn)
+        content.addView(addRow, rowLp())
+        extraOut = TextView(this)
+        extraOut.textSize = 13f
+        extraOut.setTextColor(DIM)
+        extraOut.text = "Added apps: " + AppMatcher.extra(prefs).joinToString(", ").ifEmpty { "none" }
+        content.addView(extraOut, rowLp())
+
+        refreshSwatches()
+    }
+
+    private fun refreshSwatches() {
+        swatches.removeAllViews()
+        val mode = prefs.i("paletteMode")
+        if (mode != 4) {
+            val pal = when (mode) {
+                0 -> Palette.AURORA
+                1 -> Palette.AURORA
+                2 -> Palette.NEON
+                else -> Palette.SUNSET
+            }
+            val label = TextView(this)
+            label.text = if (mode == 0) "Album colours: extracted from the cover art of the song" else "Preview"
+            label.textSize = 13f
+            label.setTextColor(DIM)
+            swatches.addView(label)
+            if (mode != 0) addSwatches(pal)
+            return
+        }
+        for (i in 0 until 3) {
+            val sw = View(this)
+            val bg = android.graphics.drawable.GradientDrawable()
+            bg.setColor(custom[i])
+            bg.cornerRadius = dp(10).toFloat()
+            bg.setStroke(dp(1), 0x33FFFFFF)
+            sw.background = bg
+            val lp = LinearLayout.LayoutParams(dp(34), dp(34))
+            lp.setMargins(dp(4), dp(4), dp(8), dp(4))
+            sw.setOnClickListener {
+                custom[i] = nextPresetColor(custom[i])
+                prefs.setI("custom" + (i + 1), custom[i])
+                refreshSwatches()
+            }
+            swatches.addView(sw, lp)
+        }
+        val label = TextView(this)
+        label.text = "Tap a swatch to cycle colours"
+        label.textSize = 13f
+        label.setTextColor(DIM)
+        label.gravity = Gravity.CENTER_VERTICAL
+        swatches.addView(label)
+    }
+
+    private fun addSwatches(pal: IntArray) {
+        for (c in pal) {
+            val sw = View(this)
+            val bg = android.graphics.drawable.GradientDrawable()
+            bg.setColor(c)
+            bg.cornerRadius = dp(10).toFloat()
+            sw.background = bg
+            val lp = LinearLayout.LayoutParams(dp(28), dp(28))
+            lp.setMargins(dp(4), dp(8), dp(4), dp(4))
+            swatches.addView(sw, lp)
+        }
+    }
+
+    private fun nextPresetColor(prev: Int): Int {
+        val presets = intArrayOf(
+            0xFF00E5A8.toInt(), 0xFF00B0FF.toInt(), 0xFF7C4DFF.toInt(), 0xFFFF4FD8.toInt(),
+            0xFFFF2E88.toInt(), 0xFFFF9100.toInt(), 0xFFFFC300.toInt(), 0xFF00E5FF.toInt(),
+            0xFFB6FF00.toInt(), 0xFF5AC8FA.toInt(), 0xFFFF3D71.toInt(), 0xFFAF52DE.toInt()
+        )
+        val i = presets.indexOf(prev)
+        return presets[(i + 1) % presets.size]
     }
 
     // ---- access & grants ---------------------------------------------------------------
 
     private fun hasNotifAccess(): Boolean = try {
-        NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)
+        val enabled = Settings.Secure.getString(contentResolver, "enabled_notification_listeners") ?: ""
+        enabled.contains(packageName)
     } catch (e: Exception) {
         false
     }
@@ -360,23 +553,14 @@ class MainActivity : Activity() {
                 }
             )
         }
+        if (XiaomiKiller.isXiaomi()) {
+            sb.append('\n').append("Xiaomi device: ").append(if (prefs.b("killXiaomi")) "Hyper Island hides when root is granted" else "Hyper Island untouched")
+        }
         statusView.text = sb.toString()
 
         val mode = prefs.i("mode")
-        grantBtn.text = when (mode) {
-            2 -> "Grant permissions with root"
-            1 -> "Grant permissions with Shizuku"
-            else -> "Open overlay permission settings"
-        }
+        grantBtn.text = if (mode == 2) "Grant permissions with root" else "Open overlay permission settings"
         notifBtn.visibility = if (mode == 0) View.VISIBLE else View.GONE
-    }
-
-    private fun onGrantClick() {
-        when (prefs.i("mode")) {
-            2 -> grantWithRoot()
-            1 -> grantWithShizuku()
-            else -> openOverlaySettings()
-        }
     }
 
     private fun checkRoot() {
@@ -400,35 +584,37 @@ class MainActivity : Activity() {
                 else -> "Root was not granted\n$out"
             }
             refreshStatus()
-            if (ok && prefs.b("enabled") && Settings.canDrawOverlays(this)) ensureService(null)
+            if (ok) {
+                notifyNotifierAccess()
+                if (prefs.b("killXiaomi")) applyXiaomiDisable()
+                if (prefs.b("enabled") && Settings.canDrawOverlays(this)) ensureService(null, 0)
+            }
         }
     }
 
-    private fun grantWithShizuku() {
-        try {
-            if (!Shizuku.pingBinder()) {
-                grantOut.text = "Shizuku is not running. Start Shizuku first, then tap again."
-                return
+    private fun applyXiaomiDisable() {
+        if (!XiaomiKiller.isXiaomi()) {
+            spotOut.text = "This is not a Xiaomi device — nothing to hide."
+            return
+        }
+        spotOut.text = "Disabling Xiaomi Super Island (root)…"
+        Privileged.runRoot(XiaomiKiller.disableCommands()) { out ->
+            Privileged.runRoot(listOf(XiaomiKiller.statusCommand())) { status ->
+                spotOut.text = "Root status: " + (if (rootState == true) "yes" else "unknown") + "\n" + status.replace("\n", " · ")
+                if (out.isNotBlank()) spotOut.text = spotOut.text.toString() + "\n" + out
             }
-            if (Shizuku.isPreV11()) {
-                grantOut.text = "Shizuku v11 or newer is required."
-                return
+            refreshStatus()
+        }
+    }
+
+    private fun applyXiaomiRestore() {
+        if (!XiaomiKiller.isXiaomi()) return
+        spotOut.text = "Restoring Xiaomi Super Island…"
+        Privileged.runRoot(XiaomiKiller.restoreCommands()) {
+            Privileged.runRoot(listOf(XiaomiKiller.statusCommand())) { status ->
+                spotOut.text = "Restored\n" + status.replace("\n", " · ")
             }
-            if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
-                grantOut.text = "Allow the Shizuku prompt…"
-                Shizuku.requestPermission(REQ_SHIZUKU)
-                return
-            }
-            grantOut.text = "Running Shizuku commands…"
-            Privileged.runShizuku(this, Privileged.commands(packageName)) { out ->
-                val bad = out.contains("Exception", true) || out.contains("error", true) ||
-                    out.contains("denied", true) || out.contains("not found", true)
-                grantOut.text = if (bad) "Shizuku: $out" else "Permissions granted with Shizuku"
-                refreshStatus()
-                if (!bad && prefs.b("enabled") && Settings.canDrawOverlays(this)) ensureService(null)
-            }
-        } catch (e: Throwable) {
-            grantOut.text = "Shizuku error: ${e.message}"
+            refreshStatus()
         }
     }
 
@@ -436,7 +622,7 @@ class MainActivity : Activity() {
         try {
             startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
         } catch (e: Exception) {
-            toast("Open Settings > Apps > Liquid Island > Display over other apps")
+            toast("Settings > Apps > Liquid Island > Display over other apps")
         }
     }
 
@@ -445,7 +631,7 @@ class MainActivity : Activity() {
     private fun onEnabledChanged(on: Boolean) {
         if (on) {
             if (Build.VERSION.SDK_INT >= 33 &&
-                ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
             ) {
                 requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIF)
             }
@@ -453,31 +639,32 @@ class MainActivity : Activity() {
                 toast("Grant overlay permission to show the island")
                 openOverlaySettings()
             } else {
-                ensureService(null)
+                ensureService(null, 0)
             }
         } else {
             stopService(Intent(this, IslandService::class.java))
         }
     }
 
-    private fun ensureService(action: String?) {
+    private fun ensureService(action: String?, peekSecs: Int) {
         val i = Intent(this, IslandService::class.java)
         if (action != null) i.action = action
+        if (peekSecs > 0) IslandService.peekOnNext = peekSecs
         try {
-            ContextCompat.startForegroundService(this, i)
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
         } catch (e: Exception) {
             toast(e.message ?: "Could not start the island")
         }
     }
 
-    private fun runDemo() {
+    private fun runDemo(ms: Long, action: String) {
         if (!Settings.canDrawOverlays(this)) {
             toast("Grant overlay permission first")
             openOverlaySettings()
             return
         }
-        ensureService(IslandService.ACTION_DEMO)
-        toast("Demo track for 15 seconds")
+        ensureService(action, 7)
+        toast("Demo track for ${ms / 1000} seconds")
     }
 
     // ---- position helpers ---------------------------------------------------------------
@@ -498,5 +685,11 @@ class MainActivity : Activity() {
     private fun resetPosition() {
         xSetter?.invoke(0)
         ySetter?.invoke(11)
+    }
+
+    private fun resetSize() {
+        listOf("w" to 126, "h" to 37, "ew" to 350, "eh" to 180, "bw" to 370, "bh" to 430,
+            "corner" to 40, "scale" to 100).forEach { (k, v) -> prefs.setI(k, v) }
+        toast("Size reset — reopen the app to see new slider values")
     }
 }

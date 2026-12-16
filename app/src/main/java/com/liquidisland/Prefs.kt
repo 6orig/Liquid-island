@@ -9,17 +9,33 @@ class Prefs(ctx: Context) {
 
     companion object {
         val DEF: Map<String, Any> = mapOf(
-            // 0 = Manual, 1 = Shizuku, 2 = Root
-            "mode" to 2, "w" to 126, "h" to 37, "ew" to 350, "eh" to 180,
+            // 0 = Manual, 2 = Root
+            "mode" to 2,
+            "w" to 126, "h" to 37, "ew" to 350, "eh" to 180,
+            "bw" to 370, "bh" to 430,
             "x" to 0, "y" to 11, "corner" to 40, "scale" to 100,
             "peekSecs" to 4, "spring" to 1,
             "peek" to true, "hideIdle" to false, "tapAnim" to true, "tint" to true, "eq" to true,
-            "spotify" to true, "lark" to true, "anyPlayer" to false, "enabled" to false
+            "spotify" to true, "lark" to true, "anyPlayer" to false, "enabled" to false,
+            // new features
+            "paletteMode" to 0,
+            "custom1" to 0xFF00E5A8.toInt(),
+            "custom2" to 0xFF00B0FF.toInt(),
+            "custom3" to 0xFF7C4DFF.toInt(),
+            "colorPulse" to true,
+            "killXiaomi" to false,
+            "notifs" to true,
+            "notifOngoing" to false,
+            "timers" to true,
+            "drag" to true,
+            "extraApps" to ""
         )
     }
 
-    fun i(k: String): Int = sp.getInt(k, DEF[k] as Int)
-    fun b(k: String): Boolean = sp.getBoolean(k, DEF[k] as Boolean)
+    fun i(k: String): Int = sp.getInt(k, DEF[k] as? Int ?: 0)
+    fun b(k: String): Boolean = sp.getBoolean(k, DEF[k] as? Boolean ?: false)
+    fun s(k: String): String = sp.getString(k, DEF[k] as? String ?: "") ?: ""
     fun setI(k: String, v: Int) = sp.edit().putInt(k, v).apply()
     fun setB(k: String, v: Boolean) = sp.edit().putBoolean(k, v).apply()
+    fun setS(k: String, v: String) = sp.edit().putString(k, v).apply()
 }

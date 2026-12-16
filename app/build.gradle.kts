@@ -11,13 +11,13 @@ android {
         applicationId = "com.liquidisland"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "2.0"
     }
 
     buildFeatures {
-        aidl = true
-        buildConfig = true
+        aidl = false
+        buildConfig = false
     }
 
     compileOptions {
@@ -29,9 +29,7 @@ android {
     }
 }
 
+// No external dependencies: everything is built on the Android framework so the
+// APK can be compiled offline and the build stays tiny and fast.
 dependencies {
-    implementation("androidx.core:core-ktx:1.13.1")
-    implementation("androidx.dynamicanimation:dynamicanimation:1.0.0")
-    implementation("dev.rikka.shizuku:api:13.1.5")
-    implementation("dev.rikka.shizuku:provider:13.1.5")
 }

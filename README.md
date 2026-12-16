@@ -1,48 +1,59 @@
 # Liquid Island
 
-An iOS-style Dynamic Island for Android. It floats on your screen, shows what is playing in **Spotify** and **Lark Player** (any player optional), and expands with spring animations when you tap it.
+An iOS-style Dynamic Island for Android, also replaces the Xiaomi Hyper Island.
+
+It floats on your screen, shows what is playing (Spotify, Lark Player and many more), turns into a colorful music card, and expands step by step:
+**pill → compact → player → full info panel**.
 
 ## Features
 
-- Pill-shaped island with spring animations (idle pill, compact with album art + equalizer, expanded player)
-- Tap to expand or collapse, swipe up or down, long-press to open the player app
-- Expanded view: album art, title, artist, seekable progress bar, previous / play-pause / next
-- Jelly press animation on tap, accent colour taken from the album art
-- Pops out briefly when the track changes
-- Settings app: **Root** / Shizuku / Manual access, **position X and Y**, **size W and H**, expanded size, corner radius, scale, spring style, peek time, hide when idle, tint, equalizer, players
-- **Access modes**: Root, Shizuku or Manual. In Root or Shizuku mode one button grants the overlay permission, notification access and background permission for you (no manual toggling and no "restricted setting" prompts)
+- Pill-shaped island with custom spring physics (idle pill, compact with album art + equalizer, expanded player, wide info panel)
+- Tap to cycle: compact → player → info panel → compact. Swipe up/down to collapse/expand, long-press to open the player app, drag the awake island to move it
+- Player: album art, title, artist, album, seekable progress bar, previous / play-pause / next
+- **Colors**: multi-color palette extracted from album art, or Aurora / Neon / Sunset / Custom palettes. Animated rotating color wash and glowing border while music plays
+- Jelly press animation on tap, color pulse on track change, pops out briefly when the track changes
+- **Xiaomi Hyper Island killer** (root): turns off Xiaomi's own dynamic island for good. Writes `persist.sys.feature.island=false` / `feature.island.debug=false`, persists them in a tiny Magisk / KernelSU / APatch module so they survive reboots, disables per-app Notification spotlight via the MIUI provider, and restarts SystemUI
+- **Cards besides music**: running stopwatch / countdown from any clock app (read from notifications' chronometer), latest notifications, each with its own color and glyph
+- **Info panel** (second tap, bigger): now playing with progress, active timer, latest notifications, apps in the island
+- **Apps optimization**: checklist of 26 apps by kind (music, video, messaging, maps, clock) plus add-your-own package, or "any media player"
+- Settings app: Root / Manual access, X/Y position, W/H size, expanded size, info panel size, corner radius, scale, spring style, peek time, hide when idle, drag, tint, equalizer, palette, notifications, timers
 
 ## Settings
 
 | Control | What it does |
 | --- | --- |
-| Access mode | Root (default), Shizuku or Manual |
-| Grant permissions | Runs the permission commands through `su` (root) or Shizuku |
+| Access mode | Root (default) or Manual |
+| Grant permissions | Runs the permission commands through `su` |
+| Hide Xiaomi's dynamic island | Root: turns off Hyper Island / Super Island, persists after reboot, restarts SystemUI |
 | Island enabled | Turns the overlay on or off |
-| X position | Horizontal offset from the centre of the screen (negative = left, positive = right) |
-| Y position | Distance from the top edge of the screen |
-| Left / Center / Right | Presets that snap the sleeping pill to an edge or the centre |
-| Width (W) / Height (H) | Size of the idle pill |
-| Expanded width / height | Size of the player when it opens |
-| Corner radius, Scale | Shape of the pill and global scaling |
+| Demo 15s / 60s | Preview the island without music (a fake track with color cycling) |
+| X position / Y position | Where the island sits (offset from center, distance from top) |
+| Left / Center / Right | Snap presets |
+| Width / Height (W/H) | Size of the sleeping pill |
+| Expanded width / height | Size of the player |
+| Info panel width / height | Size of the full info view (second tap) |
+| Palette | Album art colors, Aurora, Neon, Sunset, or Custom (tap swatches to cycle) |
+| Apps | Which apps the island shows; add custom packages; "any media player" |
 
-Changes apply live: the island moves and resizes as you drag the sliders.
+Changes apply live while the island is visible.
 
 ## Build
 
-Push to `main` (or any branch) and download the APK from **Actions > Build APK > Artifacts > LiquidIsland-apk**, or run locally with `./gradlew :app:assembleDebug` and open the project in Android Studio.
+Push to any branch and download the APK from **Actions > Build APK > Artifacts > LiquidIsland-apk**, or from the rolling release:
+`https://github.com/6orig/Liquid-island/releases/latest/download/LiquidIsland.apk`
+
+The app has **no external dependencies** (pure Android framework), so the APK builds in about a minute.
 
 ## Setup
 
 1. Install the APK and open **Liquid Island**.
-2. Pick a mode:
-   - **Root**: choose Root mode, tap *Grant permissions with root*, allow the su prompt.
-   - **Shizuku**: start Shizuku, choose Shizuku mode, tap *Grant permissions with Shizuku*, allow the Shizuku prompt.
-   - **Manual**: use the settings buttons to enable overlay permission and notification access.
-3. Turn on **Island enabled**. Use **Demo** to preview without playing music.
-4. Adjust X, Y, W and H in the app; the island updates immediately.
+2. Tap *Grant permissions with root* and allow the su prompt (also grants notification access).
+3. Turn on *Hide Xiaomi's dynamic island* if you are on a Xiaomi / Redmi / POCO device.
+4. Turn on **Island enabled**. Use *Demo* to preview.
+5. Adjust X/Y/W/H and the palette.
 
 ## Notes
 
-- Media info comes from Android media sessions, so any player that publishes one works. Spotify (`com.spotify.music`) and Lark Player (`com.dywx.larkplayer`) are filtered by the player switches.
-- Shizuku/root is only used for granting permissions. The island itself is a normal overlay window.
+- Media info comes from Android media sessions; notifications and stopwatches/timers come from notification access.
+- Root is only used for granting permissions and for the Xiaomi Hyper Island switch. The island itself is a normal overlay window.
+- SystemUI restarts briefly (about a second) when you toggle the Xiaomi setting — that is how HyperOS reloads the property.
