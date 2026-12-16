@@ -27,7 +27,6 @@ class Prefs(ctx: Context) {
             "bgMode" to 0,
             // xiaomi
             "killXiaomi" to false,
-            "autoRestartUi" to false,
             // cards
             "notifs" to true,
             "notifOngoing" to false,

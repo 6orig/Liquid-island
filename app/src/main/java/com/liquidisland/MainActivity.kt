@@ -822,11 +822,8 @@ class MainActivity : Activity() {
             Privileged.runRoot(listOf(XiaomiKiller.statusCommand())) { status ->
                 val s = status.replace("\n", " · ")
                 toast("Done: $s")
-                if (prefs.b("autoRestartUi")) {
-                    Privileged.runRoot(listOf("killall com.android.systemui 2>/dev/null; true")) { }
-                } else {
-                    openSheet { col -> buildSystemUiSheet(col) }
-                }
+                // Restart SystemUI is ALWAYS manual: open the sheet with the button.
+                openSheet { col -> buildSystemUiSheet(col) }
             }
         }
     }
