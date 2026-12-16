@@ -17,18 +17,39 @@ class Prefs(ctx: Context) {
             "peekSecs" to 4, "spring" to 1,
             "peek" to true, "hideIdle" to false, "tapAnim" to true, "tint" to true, "eq" to true,
             "spotify" to true, "lark" to true, "anyPlayer" to false, "enabled" to false,
-            // new features
+            // palette
             "paletteMode" to 0,
             "custom1" to 0xFF00E5A8.toInt(),
             "custom2" to 0xFF00B0FF.toInt(),
             "custom3" to 0xFF7C4DFF.toInt(),
             "colorPulse" to true,
+            "glowBorder" to true,
+            "bgMode" to 0,
+            // xiaomi
             "killXiaomi" to false,
+            "autoRestartUi" to false,
+            // cards
             "notifs" to true,
             "notifOngoing" to false,
             "timers" to true,
+            // interactions
             "drag" to true,
-            "extraApps" to ""
+            "haptics" to true,
+            "ripple" to true,
+            "confetti" to true,
+            "vinylSpin" to true,
+            "waves" to true,
+            "marquee" to true,
+            "calmMotion" to false,
+            "idleHint" to true,
+            "squircle" to false,
+            "eqStyle" to 0,
+            // theme
+            "themeMode" to 0,
+            // apps
+            "extraApps" to "",
+            "favorites" to "",
+            "boot" to true
         )
     }
 

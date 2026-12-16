@@ -179,7 +179,7 @@ class MediaTracker(
 
     fun position(): Long {
         val now = SystemClock.elapsedRealtime()
-        if (now < demoUntil) return (now - demoStart + 30000).coerceAtMost(214000L)
+        if (now < demoUntil) return (now - demoStart).coerceAtMost(demoDuration)
         val s = current?.playbackState ?: return 0L
         var p = s.position
         if (s.state == PlaybackState.STATE_PLAYING) {
@@ -188,19 +188,48 @@ class MediaTracker(
         return p.coerceAtLeast(0L)
     }
 
+    private var demoPaused = false
+
     fun playPause() {
+        if (demoUntil > 0L) {
+            demoPaused = !demoPaused
+            val cur = demoCurrent
+            if (cur != null) {
+                val next = Track(cur.pkg, cur.title, cur.artist, cur.art, !demoPaused, cur.durationMs, cur.album, cur.palette, cur.appLabel)
+                demoCurrent = next
+                onChange(next, "state")
+            }
+            return
+        }
         val c = current ?: return
-        if (c.playbackState?.state == PlaybackState.STATE_PLAYING) c.transportControls.pause()
-        else c.transportControls.play()
+        try {
+            if (c.playbackState?.state == PlaybackState.STATE_PLAYING) c.transportControls.pause()
+            else c.transportControls.play()
+        } catch (ex: Exception) {
+        }
     }
 
     fun next() {
-        current?.transportControls?.skipToNext()
+        if (demoUntil > 0L) {
+            handler.post { playDemoSong(demoIndex + 1) }
+            return
+        }
+        try {
+            current?.transportControls?.skipToNext()
+        } catch (e: Exception) {
+        }
     }
 
     fun prev() {
+        if (demoUntil > 0L) {
+            handler.post { playDemoSong(if (position() > 3000) demoIndex else demoIndex - 1) }
+            return
+        }
         val c = current ?: return
-        if (position() > 3000) c.transportControls.seekTo(0) else c.transportControls.skipToPrevious()
+        try {
+            if (position() > 3000) c.transportControls.seekTo(0) else c.transportControls.skipToPrevious()
+        } catch (e: Exception) {
+        }
     }
 
     fun seek(fraction: Float) {
@@ -227,16 +256,45 @@ class MediaTracker(
 
     /** Shows a fake track for as long as [runMs] so the island can be previewed without music. */
     fun demo(runMs: Long = 15000) {
+        demoSong(0, runMs)
+    }
+
+    /** Plays a song from the built-in Liquid Radio demo library. */
+    fun demoSong(index: Int, runMs: Long = 60000) {
         demoStart = SystemClock.elapsedRealtime()
         demoUntil = demoStart + runMs
-        val pal = Palette.IDLE.copyOf()
-        pal[0] = 0xFF00E5A8.toInt()
-        pal[1] = 0xFF00B0FF.toInt()
-        pal[2] = 0xFF7C4DFF.toInt()
-        onChange(Track("demo", "Liquid Island", "Demo track", null, true, 214000L, "Aurora Dreams", pal, "Liquid Island"), "track")
+        demoIndex = if (index <= 0) DemoLibrary.randomIndex() else index
+        demoRunMs = runMs
+        demoDuration = runMs.coerceAtLeast(30000L)
+        val e = DemoLibrary.entry(demoIndex)
+        val art = IslandGfx.art(ctx, e.artRes)
+        val pal = Palette.fromBitmap(art)
+        val t = Track("demo", e.title, e.artist, art, true, demoDuration, e.album, pal, "Liquid Island")
+        current = null
+        demoCurrent = t
+        demoPaused = false
+        onChange(t, "track")
         handler.postDelayed({
-            demoUntil = 0L
-            publish()
+            if (SystemClock.elapsedRealtime() >= demoUntil - 50) {
+                demoUntil = 0L
+                publish()
+            }
         }, runMs + 100)
+    }
+
+    private var demoIndex = 0
+    private var demoRunMs = 0L
+    private var demoDuration = 0L
+    private var demoCurrent: Track? = null
+
+    /** The next demo song index for the auto-advance. */
+    fun nextDemoIndex(): Int = demoIndex + 1
+
+    /** Jumps to a song from the library while the demo is running. */
+    fun playDemoSong(index: Int) {
+        if (demoUntil > 0L) {
+            val remain = demoUntil - SystemClock.elapsedRealtime()
+            demoSong(index, if (remain > 5000) remain else demoRunMs)
+        }
     }
 }

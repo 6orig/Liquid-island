@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="demo15"
+        android:enabled="true"
+        android:shortcutShortLabel="@string/app_name"
+        android:shortcutLongLabel="@string/app_name">
+        <intent
+            android:action="com.liquidisland.action.DEMO15"
+            android:targetPackage="com.liquidisland"
+            android:targetClass="com.liquidisland.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="toggle"
+        android:enabled="true"
+        android:shortcutShortLabel="@string/app_name"
+        android:shortcutLongLabel="@string/app_name">
+        <intent
+            android:action="com.liquidisland.action.TOGGLE"
+            android:targetPackage="com.liquidisland"
+            android:targetClass="com.liquidisland.MainActivity" />
+    </shortcut>
+</shortcuts>

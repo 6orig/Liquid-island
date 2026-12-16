@@ -13,8 +13,11 @@ import android.os.Build
  *  2. Per-app "Notification spotlight" disabled through the MIUI notification
  *     usage provider:  content://com.miui.notification.notificationUsage
  *
- * The island writes the properties live, creates a tiny Magisk/KernelSU
- * module so they survive reboots, and restarts SystemUI to apply them.
+ * The island writes the properties live and creates a tiny Magisk/KernelSU
+ * module so they survive reboots. Restarting SystemUI is MANUAL: the app never
+ * runs `killall com.android.systemui` on its own. The user taps the
+ * "Restart SystemUI" button (see [restartSystemUi]) when they want the change
+ * to take effect.
  */
 object XiaomiKiller {
 
@@ -42,25 +45,42 @@ object XiaomiKiller {
         printf 'persist.sys.feature.island=false\nfeature.island.debug=false\n' > ${'$'}MOD/system.prop
     """.trimIndent()
 
-    /** Commands that write the properties live and install the persistence module. */
+    /**
+     * Commands that write the properties live and install the persistence module.
+     * NOTE: SystemUI is intentionally NOT restarted here — that is a manual step
+     * the user triggers with the Restart SystemUI button.
+     */
     fun disableCommands(): List<String> = listOf(
         "setprop persist.sys.feature.island false 2>/dev/null; " +
             "setprop feature.island.debug false 2>/dev/null; " +
             "command -v resetprop >/dev/null 2>&1 && resetprop persist.sys.feature.island false; " +
             "command -v resetprop >/dev/null 2>&1 && resetprop feature.island.debug false; true",
-        moduleScript(),
-        "killall com.android.systemui 2>/dev/null; true"
+        moduleScript()
     )
 
-    /** Restores the original system behaviour. */
+    /** Restores the original system behaviour. SystemUI restart stays manual. */
     fun restoreCommands(): List<String> = listOf(
         "setprop persist.sys.feature.island true 2>/dev/null; " +
             "setprop feature.island.debug true 2>/dev/null; " +
             "command -v resetprop >/dev/null 2>&1 && resetprop persist.sys.feature.island true; " +
             "command -v resetprop >/dev/null 2>&1 && resetprop feature.island.debug true; true",
-        "rm -rf /data/adb/modules/$MODULE_ID 2>/dev/null; true",
-        "killall com.android.systemui 2>/dev/null; true"
+        "rm -rf /data/adb/modules/$MODULE_ID 2>/dev/null; true"
     )
+
+    /**
+     * The manual "Restart SystemUI" action. Only called from the explicit button
+     * in the app, never automatically.
+     */
+    fun restartSystemUi(): String = "killall com.android.systemui 2>/dev/null; true"
+
+    /** Softer restart for ROMs where killall is blocked. */
+    fun softRestartSystemUi(): String = "pkill -f com.android.systemui 2>/dev/null; true"
+
+    /** Is the persistence module installed? */
+    fun moduleCheckCommand(): String = "test -f /data/adb/modules/$MODULE_ID/system.prop && echo module=installed || echo module=absent"
+
+    /** Removes only the Magisk module (used when root was uninstalled). */
+    fun removeModuleCommand(): String = "rm -rf /data/adb/modules/$MODULE_ID 2>/dev/null; true"
 
     /**
      * Shell loop that switches off the "Super Island / Notification spotlight"
@@ -74,10 +94,11 @@ object XiaomiKiller {
             "--extra package:s:${'$'}p --extra canShowFocus:b:false >/dev/null 2>&1; done; true"
     )
 
-    /** Diagnostics: the current values of the two properties. */
+    /** Diagnostics: the current values of the two properties + module state. */
     fun statusCommand(): String =
         "echo persist.sys.feature.island=${'$'}(getprop persist.sys.feature.island); " +
-            "echo feature.island.debug=${'$'}(getprop feature.island.debug)"
+            "echo feature.island.debug=${'$'}(getprop feature.island.debug); " +
+            "test -f /data/adb/modules/$MODULE_ID/system.prop && echo module=installed || echo module=absent"
 
     fun enabledFlag(ctx: Context): Boolean = Prefs(ctx).b("killXiaomi")
 }

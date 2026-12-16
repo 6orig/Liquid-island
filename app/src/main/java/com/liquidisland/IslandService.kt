@@ -4,10 +4,14 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
+import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -21,14 +25,19 @@ class IslandService : Service() {
     companion object {
         const val ACTION_DEMO = "com.liquidisland.DEMO"
         const val ACTION_DEMO_LONG = "com.liquidisland.DEMO_LONG"
+        const val ACTION_DEMO_SONG = "com.liquidisland.DEMO_SONG"
+        const val EXTRA_SONG = "song"
         private const val CHANNEL = "island"
 
         @Volatile
         var running = false
 
-        /** When true a freshly updated view peeks (expands briefly) to announce content. */
+        /** When > 0 a freshly added view peeks (expands briefly) to announce itself. */
         @Volatile
         var peekOnNext: Int = 0
+
+        @Volatile
+        var lastError: String = ""
     }
 
     private lateinit var prefs: Prefs
@@ -41,7 +50,10 @@ class IslandService : Service() {
     private var timers: List<TimerCard> = emptyList()
     private var notices: List<Notice> = emptyList()
     private var lastNoticeKey: String = ""
-    private var timerTick: Runnable? = null
+    private var lastBattery = -1
+    private var lastCharging = false
+    private var screenOn = true
+    private var lastAddedAt = 0L
 
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key -> onPref(key) }
 
@@ -60,13 +72,27 @@ class IslandService : Service() {
         override fun run() {
             val now = Notifier.snapshotTimers()
             val cleaned = now.filter { !it.finished() }
-            val changed = cleaned.size != timers.size || cleaned.firstOrNull()?.key != timers.firstOrNull()?.key ||
-                cleaned.any { t -> timers.none { it.key == t.key } }
+            val changed = cleaned.size != timers.size ||
+                cleaned.any { t -> timers.none { it.key == t.key && it.baseMs == t.baseMs } }
             if (changed) {
                 timers = cleaned
                 pushToView()
             }
             handler.postDelayed(this, 1000)
+        }
+    }
+
+    private val batteryReceiver = object : BroadcastReceiver() {
+        override fun onReceive(ctx: Context?, intent: Intent?) {
+            updateBattery(intent)
+        }
+    }
+
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(ctx: Context?, intent: Intent?) {
+            screenOn = intent?.action == Intent.ACTION_SCREEN_ON
+            view?.onScreen(screenOn)
+            if (screenOn) syncOverlay()
         }
     }
 
@@ -79,12 +105,8 @@ class IslandService : Service() {
         val newest = n.lastOrNull()
         if (newest != null && newest.key != lastNoticeKey) {
             lastNoticeKey = newest.key
-            if (oldCount <= notices.size && prefs.b("notifs")) {
-                pushToView()
-                view?.peek(prefs.i("peekSecs"))
-            } else {
-                pushToView()
-            }
+            pushToView()
+            view?.peek(prefs.i("peekSecs"))
         } else {
             pushToView()
         }
@@ -115,6 +137,36 @@ class IslandService : Service() {
         prefs.sp.registerOnSharedPreferenceChangeListener(prefListener)
         handler.post(poll)
         handler.post(timerScanner)
+        // battery + screen state
+        updateBattery(registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)))
+        try {
+            val f = IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_ON)
+                addAction(Intent.ACTION_SCREEN_OFF)
+            }
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(screenReceiver, f, Context.RECEIVER_NOT_EXPORTED)
+            else registerReceiver(screenReceiver, f)
+        } catch (e: Exception) {
+        }
+    }
+
+    private fun updateBattery(intent: Intent?) {
+        if (intent == null) return
+        val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+        val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+        val lvl = if (level >= 0 && scale > 0) level * 100 / scale else -1
+        val charging = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1) == BatteryManager.BATTERY_STATUS_CHARGING ||
+            intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1) == BatteryManager.BATTERY_STATUS_FULL
+        if (lvl != lastBattery || charging != lastCharging) {
+            lastBattery = lvl
+            lastCharging = charging
+            val v = view
+            if (v != null) {
+                v.batteryLevel = lvl
+                v.charging = charging
+                v.invalidate()
+            }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -133,6 +185,16 @@ class IslandService : Service() {
                 handler.removeCallbacks(stopAfterDemo)
                 if (!prefs.b("enabled")) handler.postDelayed(stopAfterDemo, 61000)
             }
+            ACTION_DEMO_SONG -> {
+                val n = intent.getIntExtra(EXTRA_SONG, 1)
+                tracker.demoSong(n, 60000)
+                handler.removeCallbacks(stopAfterDemo)
+                if (!prefs.b("enabled")) handler.postDelayed(stopAfterDemo, 61000)
+            }
+        }
+        if (current == null && timers.isEmpty() && notices.isEmpty()) {
+            // make sure something is visible straight away
+            handler.postDelayed({ if (view == null) syncOverlay() }, 300)
         }
         syncOverlay()
         return START_STICKY
@@ -146,6 +208,10 @@ class IslandService : Service() {
         prefs.sp.unregisterOnSharedPreferenceChangeListener(prefListener)
         if (Notifier.listener === notifListener) Notifier.listener = null
         Notifier.peekListener = null
+        try {
+            unregisterReceiver(screenReceiver)
+        } catch (e: Exception) {
+        }
         tracker.stop()
         removeOverlay()
         super.onDestroy()
@@ -154,16 +220,26 @@ class IslandService : Service() {
     private fun createChannel() {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL, "Liquid Island", NotificationManager.IMPORTANCE_MIN)
+            NotificationChannel(CHANNEL, "Liquid Island", NotificationManager.IMPORTANCE_MIN).apply {
+                setShowBadge(false)
+                lockscreenVisibility = Notification.VISIBILITY_SECRET
+            }
         )
     }
 
-    private fun buildNotification(): Notification =
-        Notification.Builder(this, CHANNEL)
+    private fun buildNotification(): Notification {
+        val pi = android.app.PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java),
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+        )
+        return Notification.Builder(this, CHANNEL)
             .setContentTitle("Liquid Island is running")
-            .setSmallIcon(android.R.drawable.ic_media_play)
+            .setContentText("Tap to open settings")
+            .setContentIntent(pi)
+            .setSmallIcon(R.drawable.ic_stat)
             .setOngoing(true)
             .build()
+    }
 
     private fun pushToView() {
         val v = view
@@ -188,6 +264,7 @@ class IslandService : Service() {
                 if (key == "notifs" || key == "timers") {
                     notices = Notifier.snapshotNotices()
                     timers = Notifier.snapshotTimers().filter { !it.finished() }
+                    if (key == "notifs" && Notifier.listener != null) lastNoticeKey = ""
                 }
                 pushToView()
             }
@@ -218,27 +295,45 @@ class IslandService : Service() {
     }
 
     private fun place(p: WindowManager.LayoutParams, v: IslandView) {
-        p.x = (prefs.i("x") * v.unit).toInt()
-        p.y = (prefs.i("y") * v.unit - v.pad).toInt()
+        val x = (prefs.i("x") * v.unit).toInt()
+        val y = (prefs.i("y") * v.unit - v.pad).toInt()
+        // keep inside the screen horizontally so it can never be lost off-screen
+        val dm = resources.displayMetrics
+        val halfW = (prefs.i("w") * v.unit) / 2f
+        val minX = (-(dm.widthPixels / 2f - halfW - 4 * v.unit)).toInt()
+        val maxX = (dm.widthPixels / 2f - halfW - 4 * v.unit).toInt()
+        val clampedX = x.coerceIn(minX, maxX)
+        val clampedY = y.coerceIn((-v.pad).toInt(), (dm.heightPixels * 0.86f).toInt())
+        p.x = clampedX
+        p.y = clampedY
     }
 
     private fun addOverlay() {
         val v = IslandView(this, prefs)
         v.listener = object : IslandView.Listener {
-            override fun onPlayPause() = tracker.playPause()
-            override fun onNext() = tracker.next()
-            override fun onPrev() = tracker.prev()
-            override fun onSeek(fraction: Float) = tracker.seek(fraction)
-            override fun onOpenApp() = tracker.openApp()
-            override fun onOpenPkg(pkg: String) = openPackage(pkg)
-            override fun onExpandWide() {}
+            override fun onPlayPause() = runOnUi { tracker.playPause() }
+            override fun onNext() = runOnUi { tracker.next() }
+            override fun onPrev() = runOnUi { tracker.prev() }
+            override fun onSeek(fraction: Float) = runOnUi { tracker.seek(fraction) }
+            override fun onOpenApp() = runOnUi { tracker.openApp() }
+            override fun onOpenPkg(pkg: String) = runOnUi { openPackage(pkg) }
             override fun onUserMoved(xDp: Int, yDp: Int) {
                 prefs.setI("x", xDp)
                 prefs.setI("y", yDp)
             }
+            override fun onFavorite(key: String, fav: Boolean) {
+                val cur = prefs.s("favorites").split('\n').toMutableSet()
+                if (fav) cur.add(key) else cur.remove(key)
+                prefs.setS("favorites", cur.joinToString("\n"))
+            }
         }
+        v.favoriteProvider = { key -> prefs.s("favorites").split('\n').contains(key) }
         v.positionProvider = { tracker.position() }
-        v.setTrack(current)
+        v.batteryLevel = lastBattery
+        v.charging = lastCharging
+        v.onScreen(screenOn)
+        // CRITICAL: sizes must be computed before the view is added (v2 bug)
+        v.reload()
         v.update(current, timers, notices)
         val p = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -260,11 +355,21 @@ class IslandService : Service() {
             wm.addView(v, p)
             view = v
             lp = p
+            lastAddedAt = System.currentTimeMillis()
+            lastError = ""
             if (peekOnNext > 0) {
                 val s = peekOnNext
                 peekOnNext = 0
                 v.peek(s)
             }
+        } catch (e: Exception) {
+            lastError = e.message ?: e.javaClass.simpleName
+        }
+    }
+
+    private fun runOnUi(block: () -> Unit) {
+        try {
+            block()
         } catch (e: Exception) {
         }
     }
